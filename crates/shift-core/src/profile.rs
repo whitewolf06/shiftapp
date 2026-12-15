@@ -3,8 +3,9 @@ mod journal;
 mod process;
 #[cfg(test)]
 mod tests;
+mod transition;
 
-use std::path::PathBuf;
+use std::{collections::HashSet, path::PathBuf};
 
 use journal::{Journal, Phase};
 use process::Process;
@@ -58,140 +59,103 @@ fn plan_restore(entry: Journal, current: Option<(Target, Priority)>) -> Restore 
 
 pub struct Engine {
     dir: PathBuf,
-    selected: Option<Target>,
-    // Includes transitions awaiting verification or cleanup after an error.
-    pending: Option<Journal>,
+    selected: Vec<Target>,
+    // Entries stay pending until the last durable update, including after cleanup errors.
+    pending: Vec<Journal>,
+    // Completed records that could not yet be removed from disk. Never replay them in memory.
+    cleanup: Vec<Target>,
 }
 
 impl Engine {
     pub fn new(dir: PathBuf) -> Self {
         Self {
             dir,
-            selected: None,
-            pending: None,
+            selected: Vec::new(),
+            pending: Vec::new(),
+            cleanup: Vec::new(),
         }
     }
 
     pub fn active(&self) -> bool {
-        self.pending.is_some()
+        !self.pending.is_empty()
+    }
+
+    pub fn pending_count(&self) -> usize {
+        self.pending.len()
     }
 
     pub fn target(&self) -> Option<u32> {
-        self.selected.map(|target| target.pid)
+        self.selected.first().map(|target| target.pid)
+    }
+
+    pub fn targets(&self) -> Vec<u32> {
+        self.selected.iter().map(|target| target.pid).collect()
+    }
+
+    pub fn identities(&self) -> Vec<(u32, u64)> {
+        self.selected
+            .iter()
+            .map(|target| (target.pid, target.creation))
+            .collect()
     }
 
     pub fn recover(&mut self) -> Result<(), String> {
-        if self.pending.is_none()
-            && let Some(entry) = journal::load(&self.dir)?
-        {
-            self.selected = Some(entry.target);
-            self.pending = Some(entry);
+        if !self.active() {
+            self.pending = journal::load(&self.dir)?;
+            if self.active() {
+                self.selected = self.pending.iter().map(|entry| entry.target).collect();
+            }
         }
         self.work()
     }
 
     pub fn select(&mut self, pid: u32) -> Result<(), String> {
-        self.choose(pid, None)
+        self.require_work()?;
+        self.selected = vec![checked_target(pid, None)?];
+        Ok(())
     }
 
     pub fn select_checked(&mut self, pid: u32, creation: u64) -> Result<(), String> {
-        self.choose(pid, Some(creation))
+        self.select_group(&[(pid, creation)])
     }
 
-    fn choose(&mut self, pid: u32, creation: Option<u64>) -> Result<(), String> {
-        if self.active() || journal::load(&self.dir)?.is_some() {
-            return Err("Сначала верните профиль «Работа» для предыдущего процесса.".into());
+    /// Accept the exact snapshot or keep the previous selection. Never discover replacements.
+    pub fn select_group(&mut self, members: &[(u32, u64)]) -> Result<(), String> {
+        self.require_work()?;
+        if members.is_empty() {
+            return Err("Выберите хотя бы один процесс.".into());
         }
-        let process = Process::open(pid, false)?.ok_or_else(|| stale(pid))?;
-        if creation.is_some_and(|time| time != process.target.creation) {
-            return Err(stale(pid));
-        }
-        if !process.priority()?.can_lower() {
-            return Err(unsupported(pid));
-        }
-        self.selected = Some(process.target);
-        Ok(())
-    }
-
-    pub fn game(&mut self) -> Result<(), String> {
-        let target = self.selected.ok_or("Сначала выберите процесс.")?;
-        let pid = target.pid;
-        let Some(process) = Process::open(pid, true)?.filter(|p| p.target == target) else {
-            return self.skip_stale(pid);
-        };
-        let current = process.priority()?;
-        if let Some(entry) = self.pending {
-            if current != entry.requested {
-                return self.skip_changed(pid);
+        let mut pids = HashSet::new();
+        let mut selected = Vec::with_capacity(members.len());
+        for &(pid, creation) in members {
+            if !pids.insert(pid) {
+                return Err(format!(
+                    "PID {pid} указан дважды. Проверьте список процессов."
+                ));
             }
-            return self.mark_applied(entry);
+            selected.push(checked_target(pid, Some(creation))?);
         }
-        if !current.can_lower() {
-            return Err(unsupported(pid));
-        }
-        let entry = Journal::prepare(target, current);
-        // Initial publication fails if another recovery record already exists.
-        journal::save(&self.dir, entry)?;
-        self.pending = Some(entry);
-        if process.priority()? != current {
-            return self.skip_changed(pid);
-        }
-        process.set_and_verify(entry.requested)?;
-        self.mark_applied(entry)
-    }
-
-    fn mark_applied(&mut self, mut entry: Journal) -> Result<(), String> {
-        if entry.phase == Phase::Prepared {
-            entry.phase = Phase::Applied;
-            journal::save(&self.dir, entry)
-                .map_err(|err| format!("Приоритет PID {} снижен. {err}", entry.target.pid))?;
-            self.pending = Some(entry);
-        }
+        self.selected = selected;
         Ok(())
     }
 
-    pub fn work(&mut self) -> Result<(), String> {
-        let Some(entry) = self.pending else {
-            return Ok(());
-        };
-        let pid = entry.target.pid;
-        let process = Process::open(pid, true)?;
-        let current = match &process {
-            Some(p) => Some((p.target, p.priority()?)),
-            None => None,
-        };
-        match plan_restore(entry, current) {
-            Restore::Stale => return self.skip_stale(pid),
-            Restore::ExternalChange => return self.skip_changed(pid),
-            Restore::Unchanged => {}
-            Restore::Set(original) => {
-                let process = process.ok_or_else(|| stale(pid))?;
-                process.set_and_verify(original)?;
-            }
-        }
-        self.clear()
-    }
-
-    fn clear(&mut self) -> Result<(), String> {
-        if self.pending.is_some() {
-            journal::remove(&self.dir)?;
-            self.pending = None;
+    fn require_work(&self) -> Result<(), String> {
+        if self.active() || !journal::load(&self.dir)?.is_empty() {
+            return Err("Сначала верните профиль «Работа».".into());
         }
         Ok(())
     }
+}
 
-    fn skip_stale(&mut self, pid: u32) -> Result<(), String> {
-        self.clear()?;
-        self.selected = None;
-        Err(stale(pid))
+fn checked_target(pid: u32, creation: Option<u64>) -> Result<Target, String> {
+    let process = Process::open(pid, false)?.ok_or_else(|| stale(pid))?;
+    if creation.is_some_and(|time| time != process.target.creation) {
+        return Err(stale(pid));
     }
-
-    fn skip_changed(&mut self, pid: u32) -> Result<(), String> {
-        self.clear()?;
-        Err(format!(
-            "Приоритет процесса с PID {pid} уже изменился. Оставили его как есть."
-        ))
+    if !process.priority()?.can_lower() {
+        return Err(unsupported(pid));
     }
+    Ok(process.target)
 }
 
 fn stale(pid: u32) -> String {

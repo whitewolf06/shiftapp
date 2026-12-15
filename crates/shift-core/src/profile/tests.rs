@@ -1,4 +1,7 @@
 use super::*;
+
+#[path = "group_tests.rs"]
+mod group;
 use std::fs;
 use std::io::Read;
 use std::os::windows::process::CommandExt;
@@ -142,8 +145,8 @@ fn recovery_handles_both_sides_of_the_write_ahead_record() {
     let process = fixture.process();
     let entry = Journal::prepare(process.target, Priority::Normal);
     for changed in [false, true] {
-        journal::save(&fixture.dir, entry).unwrap();
-        assert!(journal::save(&fixture.dir, entry).is_err());
+        journal::save(&fixture.dir, &[entry], false).unwrap();
+        assert!(journal::save(&fixture.dir, &[entry], false).is_err());
         if changed {
             process.set_and_verify(Priority::BelowNormal).unwrap();
         }
@@ -151,7 +154,7 @@ fn recovery_handles_both_sides_of_the_write_ahead_record() {
         assert!(engine.select(process.target.pid).is_err());
         engine.recover().unwrap();
         assert_eq!(process.priority().unwrap(), Priority::Normal);
-        assert!(journal::load(&fixture.dir).unwrap().is_none());
+        assert!(journal::load(&fixture.dir).unwrap().is_empty());
     }
 }
 
@@ -172,7 +175,7 @@ fn skips_external_changes_and_dead_targets_once() {
     assert!(engine.work().is_err());
     assert!(!engine.active());
     assert_eq!(engine.target(), None);
-    assert!(journal::load(&fixture.dir).unwrap().is_none());
+    assert!(journal::load(&fixture.dir).unwrap().is_empty());
 }
 
 #[test]
@@ -201,8 +204,8 @@ fn locked_mark_keeps_prepared_journal_and_allows_recovery() {
 
     // Reproduce an interruption just after setting the priority, before replacing the record.
     let entry = Journal::prepare(process.target, Priority::Normal);
-    journal::save(&fixture.dir, entry).unwrap();
-    engine.pending = Some(entry);
+    journal::save(&fixture.dir, &[entry], false).unwrap();
+    engine.pending = vec![entry];
     process.set_and_verify(Priority::BelowNormal).unwrap();
     let lock = fs::File::options()
         .read(true)
@@ -211,16 +214,16 @@ fn locked_mark_keeps_prepared_journal_and_allows_recovery() {
         .unwrap();
     assert!(engine.game().is_err());
     assert!(engine.active());
-    assert_eq!(journal::load(&fixture.dir).unwrap(), Some(entry));
+    assert_eq!(journal::load(&fixture.dir).unwrap(), vec![entry]);
 
     // Restoration succeeds but the temporary sharing violation also prevents deletion.
     let mut restarted = fixture.engine();
     assert!(restarted.recover().is_err());
     assert!(restarted.active());
     assert_eq!(process.priority().unwrap(), Priority::Normal);
-    assert_eq!(journal::load(&fixture.dir).unwrap(), Some(entry));
+    assert_eq!(journal::load(&fixture.dir).unwrap(), vec![entry]);
     drop(lock);
     restarted.recover().unwrap();
     assert!(!restarted.active());
-    assert!(journal::load(&fixture.dir).unwrap().is_none());
+    assert!(journal::load(&fixture.dir).unwrap().is_empty());
 }
