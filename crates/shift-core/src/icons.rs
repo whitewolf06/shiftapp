@@ -101,33 +101,29 @@ fn create_icon(size: usize, active: bool) -> Result<Owned<HICON>, String> {
     }
 }
 
-// Glyphs in a 16-unit square. The stem and inner corners align to pixel
-// boundaries at the smallest common tray size.
-const SHIFT: &[(f32, f32)] = &[
-    (8.0, 2.0),
-    (14.0, 8.0),
-    (14.0, 9.0),
-    (10.0, 9.0),
-    (10.0, 13.0),
-    (6.0, 13.0),
-    (6.0, 9.0),
-    (2.0, 9.0),
-    (2.0, 8.0),
-];
-const BOLT: &[(f32, f32)] = &[
-    (7.5, 2.0),
-    (12.5, 2.0),
-    (9.0, 7.0),
-    (13.0, 7.0),
-    (5.0, 14.5),
-    (7.0, 9.0),
-    (3.0, 9.0),
+// Top ribbon of docs/prototype/src/Brand.vue in its 32-unit viewBox.
+// The second path is the first rotated by 180 degrees about the centre.
+const RIBBON: &[(f32, f32)] = &[
+    (2.0, 16.0),
+    (13.0, 3.0),
+    (13.5625, 2.5625),
+    (14.25, 2.25),
+    (15.0625, 2.0625),
+    (16.0, 2.0),
+    (27.0, 2.0),
+    (18.0, 12.0),
+    (14.0, 12.0),
+    (5.0, 22.0),
 ];
 
-fn inside(glyph: &[(f32, f32)], x: f32, y: f32) -> bool {
+const TURQUOISE: [u16; 3] = [0x53, 0xd4, 0xbe];
+const STEEL: [u16; 3] = [0x87, 0xb7, 0xdc];
+const COPPER: [u16; 3] = [0xf2, 0xa4, 0x6e];
+
+fn inside(x: f32, y: f32) -> bool {
     let mut hit = false;
-    let (mut ax, mut ay) = glyph[glyph.len() - 1];
-    for &(bx, by) in glyph {
+    let (mut ax, mut ay) = RIBBON[RIBBON.len() - 1];
+    for &(bx, by) in RIBBON {
         if (ay > y) != (by > y) && x < ax + (y - ay) * (bx - ax) / (by - ay) {
             hit = !hit;
         }
@@ -137,29 +133,28 @@ fn inside(glyph: &[(f32, f32)], x: f32, y: f32) -> bool {
 }
 
 fn render_pixel(col: usize, row: usize, size: usize, active: bool) -> [u8; 4] {
-    let glyph = if active { BOLT } else { SHIFT };
-    let scale = 16.0 / size as f32;
+    let (top, bottom) = if active {
+        (COPPER, TURQUOISE)
+    } else {
+        (TURQUOISE, STEEL)
+    };
+    let scale = 32.0 / size as f32;
     let mut bgra = [0u16; 4];
     for sy in 0..4 {
         for sx in 0..4 {
             let x = (col as f32 + (sx as f32 + 0.5) / 4.0) * scale;
             let y = (row as f32 + (sy as f32 + 0.5) / 4.0) * scale;
-            let dx = x - x.clamp(4.0, 12.0);
-            let dy = y - y.clamp(4.0, 12.0);
-            if dx * dx + dy * dy > 16.0 {
-                continue;
-            }
-            let t = y / 16.0;
-            let [r, g, b] = if inside(glyph, x, y) {
-                [10, 26, 38]
-            } else if active {
-                [255, (186.0 - 70.0 * t) as u16, (78.0 - 45.0 * t) as u16]
+            let [r, g, b] = if inside(x, y) {
+                top
+            } else if inside(32.0 - x, 32.0 - y) {
+                bottom
             } else {
-                [
-                    (88.0 - 64.0 * t) as u16,
-                    (245.0 - 43.0 * t) as u16,
-                    (224.0 - 36.0 * t) as u16,
-                ]
+                // A half-pixel shadow at 16px keeps the bright ribbons legible
+                // against a light taskbar without filling the gap between them.
+                if inside(x, y - 1.0) || inside(32.0 - x, 33.0 - y) {
+                    bgra[3] += 110;
+                }
+                continue;
             };
             bgra[0] += b;
             bgra[1] += g;
@@ -176,16 +171,30 @@ mod tests {
     use super::render_pixel;
 
     #[test]
-    fn tray_icons_have_transparent_corners_and_distinct_silhouettes() {
-        let ink = [38, 26, 10, 255]; // BGRA, as stored in the DIB.
-        for game in [false, true] {
-            assert_eq!(render_pixel(0, 0, 16, game), [0; 4]);
-            assert_eq!(render_pixel(8, 7, 16, game), ink);
-            let edge = render_pixel(1, 0, 16, game);
-            assert!((1..255).contains(&edge[3]));
-            assert!(edge[..3].iter().all(|&channel| channel <= edge[3]));
+    fn tray_modes_use_the_two_prototype_ribbons_at_smallest_size() {
+        let turquoise = [0xbe, 0xd4, 0x53, 255];
+        assert_eq!(render_pixel(8, 3, 16, false), turquoise);
+        assert_eq!(render_pixel(7, 12, 16, false), [0xdc, 0xb7, 0x87, 255]);
+        assert_eq!(render_pixel(8, 3, 16, true), [0x6e, 0xa4, 0xf2, 255]);
+        assert_eq!(render_pixel(7, 12, 16, true), turquoise);
+    }
+
+    #[test]
+    fn icon_edges_are_antialiased_with_premultiplied_alpha() {
+        for size in [16, 20, 24, 32] {
+            for game in [false, true] {
+                assert_eq!(render_pixel(0, 0, size, game), [0; 4]);
+                assert_eq!(render_pixel(size / 2, size / 2, size, game), [0; 4]);
+                let mut partial = false;
+                for y in 0..size {
+                    for x in 0..size {
+                        let pixel = render_pixel(x, y, size, game);
+                        partial |= (1..255).contains(&pixel[3]);
+                        assert!(pixel[..3].iter().all(|&channel| channel <= pixel[3]));
+                    }
+                }
+                assert!(partial);
+            }
         }
-        assert_eq!(render_pixel(10, 2, 16, true), ink);
-        assert_ne!(render_pixel(10, 2, 16, false), ink);
     }
 }
