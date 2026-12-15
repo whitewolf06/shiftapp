@@ -4,6 +4,7 @@ mod config;
 mod forgotten;
 mod icons;
 mod menu;
+mod popup;
 mod projects;
 mod session;
 mod targets;
@@ -13,6 +14,7 @@ mod window;
 mod worker;
 
 use config::Config;
+use popup::{Item, Popup};
 use session::{Action, Session, State};
 use tray::Tray;
 use windows::Win32::{
@@ -23,6 +25,14 @@ use worker::{Command, Reply, Worker};
 
 fn main() {
     let mut args = std::env::args_os().skip(1).peekable();
+    if args.peek().is_some_and(|a| a == "--font-license") {
+        println!(
+            "{}\n{}",
+            include_str!("../assets/fonts/OFL.txt"),
+            include_str!("../assets/fonts/Onest-OFL.txt")
+        );
+        return;
+    }
     if let Some(mode @ ("--list-projects" | "--list-forgotten")) =
         args.peek().and_then(|a| a.to_str())
     {
@@ -61,6 +71,7 @@ struct App {
     config: Config,
     hwnd: HWND,
     tray: Tray,
+    popup: Option<Popup>,
     worker: Worker,
     state: State,
     sequence: u64,
@@ -71,10 +82,18 @@ struct App {
 fn run(config: Config) -> Result<(), String> {
     let _lock = config.lock()?;
     let (session, state) = Session::open(&config);
+    // SAFETY: request per-monitor scaling before creating any application HWND.
+    // A process whose host has already set DPI awareness keeps its existing context.
+    unsafe {
+        use windows::Win32::UI::HiDpi::*;
+        let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+    }
     let window = window::Window::create()?;
     let tray = Tray::register(window.0, config.test_shift)?;
     let worker = Worker::start(session, window.0.0 as isize)?;
+    let popup = Popup::create(window.0, &config);
     let mut app = App {
+        popup,
         config,
         hwnd: window.0,
         tray,
@@ -90,6 +109,9 @@ fn run(config: Config) -> Result<(), String> {
 
 impl App {
     fn refresh(&mut self) -> Result<(), String> {
+        if let Some(popup) = &self.popup {
+            popup.refresh(&self.state, self.pending > 0)
+        }
         self.tray
             .update(&self.state, self.pending > 0, !self.config.test);
         if self.config.test {
@@ -98,6 +120,7 @@ impl App {
                 &serde_json::json!({
                     "pid":std::process::id(),
                     "hwnd":self.hwnd.0 as isize,
+                    "popup_hwnd":self.popup.as_ref().map(|p|p.hwnd.0 as isize),
                     "mode":if self.state.active {"game"}else{"work"},
                     "target_pid":self.state.target,
                     "targets":self.state.members.iter().map(|m|m.0).collect::<Vec<_>>(),
@@ -121,12 +144,28 @@ impl App {
         self.exiting = matches!(command, Command::Apply(Action::Exit));
         self.worker.send(command)?;
         self.pending += 1;
+        if let Some(popup) = &self.popup {
+            if self.exiting {
+                popup.close()
+            } else {
+                popup.refresh(&self.state, true)
+            }
+        }
         self.tray.update(&self.state, true, false);
         Ok(())
     }
 
     fn command(&mut self, id: usize) -> Result<(), String> {
         let action = match id {
+            menu::THEME => {
+                if let Some(panel) = &mut self.popup
+                    && let Err(e) = panel.switch_theme()
+                {
+                    self.state.error = Some(e);
+                    return self.refresh();
+                }
+                return Ok(());
+            }
             menu::WORK => Action::Work,
             menu::GAME => Action::Game,
             menu::TOGGLE => Action::Toggle,
@@ -138,6 +177,31 @@ impl App {
             _ => return Ok(()),
         };
         self.send(Command::Apply(action))
+    }
+
+    fn panel_action(&mut self) -> Result<(), String> {
+        let Some(item) = self.popup.as_ref().and_then(Popup::take) else {
+            return Ok(());
+        };
+        if self.exiting || self.pending > 0 {
+            return Ok(());
+        }
+        let cmd = match item {
+            Item::Work => menu::WORK,
+            Item::Game if self.state.target.is_some() => menu::GAME,
+            Item::Projects => menu::PICK,
+            Item::Review => menu::REVIEW,
+            Item::Group => menu::group(self.hwnd, &self.state)?,
+            Item::More => menu::open(
+                self.hwnd,
+                &self.state,
+                &self.tray,
+                self.popup.as_ref().map(Popup::light),
+            )?,
+            Item::Exit => menu::EXIT,
+            _ => return Ok(()),
+        };
+        self.command(cmd)
     }
 
     fn handle(&mut self, msg: &MSG) -> Result<bool, String> {
@@ -191,7 +255,9 @@ impl App {
                 self.tray.install()?;
                 self.refresh()?;
             }
-            // Production menu actions come from the ID returned by TrackPopupMenu.
+            window::PANEL_ACTION => self.panel_action()?,
+            // Only isolated automation accepts WM_COMMAND. A production action
+            // comes from the popup's internal slot or the native menu result.
             WM_COMMAND if self.config.test => self.command(msg.wParam.0)?,
             WM_HOTKEY if self.tray.handles(msg.wParam) => {
                 let key = msg.wParam.0 as i32;
@@ -202,7 +268,13 @@ impl App {
                 })?;
             }
             window::TRAY_EVENT if self.tray.menu_event(msg.lParam) && self.pending == 0 => {
-                self.command(menu::open(self.hwnd, &self.state, &self.tray)?)?;
+                let opened = self
+                    .popup
+                    .as_mut()
+                    .is_some_and(|panel| panel.toggle(&self.state, self.tray.anchor(msg.wParam)));
+                if !opened {
+                    self.command(menu::open(self.hwnd, &self.state, &self.tray, None)?)?;
+                }
             }
             _ => {}
         }

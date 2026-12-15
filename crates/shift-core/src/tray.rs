@@ -100,6 +100,10 @@ impl Tray {
             .zip(self.keys)
             .any(|(&(n, _, _), registered)| registered && n as usize == id.0)
     }
+    pub fn anchor(&self, param: WPARAM) -> WPARAM {
+        // Legacy notifications supply an icon ID instead of screen coordinates.
+        if self.modern { param } else { WPARAM(0) }
+    }
     pub fn menu_event(&self, event: LPARAM) -> bool {
         let code = (event.0 & 0xffff) as u32;
         if self.modern {

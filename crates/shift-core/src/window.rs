@@ -12,6 +12,7 @@ pub const REPLY: u32 = WM_APP + 2;
 pub const CLOSE: u32 = WM_APP + 3;
 pub const EXPLORER: u32 = WM_APP + 4;
 pub const TRAY_EVENT: u32 = WM_APP + 5;
+pub const PANEL_ACTION: u32 = WM_APP + 6;
 static TASKBAR: AtomicU32 = AtomicU32::new(0);
 
 unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {

@@ -22,6 +22,7 @@ pub const DEMO: usize = 105;
 pub const PICK: usize = 106;
 pub const CLEAR: usize = 107;
 pub const REVIEW: usize = 108;
+pub const THEME: usize = 109;
 struct Popup(HMENU);
 impl Popup {
     fn new() -> Result<Self, String> {
@@ -82,11 +83,34 @@ impl Drop for Popup {
     }
 }
 
-pub fn open(hwnd: HWND, state: &State, tray: &Tray) -> Result<usize, String> {
-    build(state, |id| tray.key(id))?.show(hwnd)
+pub fn open(hwnd: HWND, state: &State, tray: &Tray, light: Option<bool>) -> Result<usize, String> {
+    build(state, |id| tray.key(id), light)?.show(hwnd)
 }
 
-fn build(state: &State, key: impl Fn(i32) -> &'static str) -> Result<Popup, String> {
+pub fn group(hwnd: HWND, state: &State) -> Result<usize, String> {
+    let menu = Popup::new()?;
+    menu.add(0, &state.title, MF_GRAYED)?;
+    for &(pid, _) in &state.members {
+        menu.add(0, &format!("PID {pid}"), MF_GRAYED)?;
+    }
+    menu.blank()?;
+    if state.active {
+        menu.add(WORK, "Вернуться к работе", MF_STRING)?;
+    } else {
+        menu.add(PICK, "Выбрать проекты и процессы…", MF_STRING)?;
+        if state.target.is_some() {
+            menu.add(CLEAR, "Сбросить выбор", MF_STRING)?;
+        }
+        menu.add(DEMO, "Запустить тестовый процесс", MF_STRING)?;
+    }
+    menu.show(hwnd)
+}
+
+fn build(
+    state: &State,
+    key: impl Fn(i32) -> &'static str,
+    light: Option<bool>,
+) -> Result<Popup, String> {
     let menu = Popup::new()?;
     menu.add(0, &state.title, MF_GRAYED)?;
     if let Some(pid) = state.completed {
@@ -130,6 +154,13 @@ fn build(state: &State, key: impl Fn(i32) -> &'static str) -> Result<Popup, Stri
     }
     menu.add(DEMO, "Запустить тестовый процесс", enabled)?;
     menu.blank()?;
+    if let Some(light) = light {
+        menu.add(
+            THEME,
+            "Светлая тема",
+            if light { MF_CHECKED } else { MF_STRING },
+        )?;
+    }
     menu.add(
         EXIT,
         if state.active {
@@ -156,17 +187,19 @@ mod tests {
     #[test]
     fn native_menu_follows_selected_target_and_profile() {
         let mut state = State::default();
-        let empty = build(&state, |_| "").unwrap();
+        let empty = build(&state, |_| "", None).unwrap();
         assert!(has(&empty, WORK, MF_CHECKED));
         assert!(has(&empty, GAME, MF_GRAYED));
         assert!(has(&empty, TOGGLE, MF_GRAYED));
         assert!(!has(&empty, DEMO, MF_GRAYED));
         state.target = Some(1234);
-        let work = build(&state, |_| "").unwrap();
+        let work = build(&state, |_| "", Some(false)).unwrap();
+        assert!(!has(&work, THEME, MF_CHECKED));
         assert!(!has(&work, GAME, MF_GRAYED));
         assert!(!has(&work, PICK, MF_GRAYED));
         state.active = true;
-        let game = build(&state, |_| "").unwrap();
+        let game = build(&state, |_| "", Some(true)).unwrap();
+        assert!(has(&game, THEME, MF_CHECKED));
         assert!(has(&game, GAME, MF_CHECKED));
         assert!(!has(&game, WORK, MF_CHECKED));
         assert!(!has(&game, PICK, MF_GRAYED));
