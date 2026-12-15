@@ -1,10 +1,12 @@
 #![windows_subsystem = "windows"]
 mod config;
+mod forgotten;
 mod icons;
 mod menu;
 mod projects;
 mod session;
 mod targets;
+mod tcp;
 mod tray;
 mod window;
 mod worker;
@@ -20,10 +22,14 @@ use worker::{Command, Reply, Worker};
 
 fn main() {
     let mut args = std::env::args_os().skip(1).peekable();
-    if args.peek().is_some_and(|arg| arg == "--list-projects") {
-        let output = projects::snapshot().and_then(|items| {
-            serde_json::to_writer(std::io::stdout().lock(), &items).map_err(|e| e.to_string())
-        });
+    if let Some(mode @ ("--list-projects" | "--list-forgotten")) =
+        args.peek().and_then(|a| a.to_str())
+    {
+        let output = if mode == "--list-forgotten" {
+            forgotten::scan().and_then(print_json)
+        } else {
+            projects::snapshot().and_then(print_json)
+        };
         if let Err(error) = output {
             eprintln!("{error}");
             std::process::exit(1);
@@ -44,6 +50,10 @@ fn main() {
         }
         std::process::exit(1);
     }
+}
+
+fn print_json(items: impl serde::Serialize) -> Result<(), String> {
+    serde_json::to_writer(std::io::stdout().lock(), &items).map_err(|e| e.to_string())
 }
 
 struct App {
