@@ -126,6 +126,11 @@ impl Tray {
             data.dwInfoFlags = NIIF_WARNING;
             copy_text(&mut data.szInfoTitle, "ShiftApp");
             copy_text(&mut data.szInfo, error);
+        } else if notify && let Some(pid) = state.completed {
+            data.uFlags |= NIF_INFO;
+            data.dwInfoFlags = NIIF_INFO;
+            copy_text(&mut data.szInfoTitle, "ShiftApp");
+            copy_text(&mut data.szInfo, &format!("Сервер с PID {pid} завершён."));
         }
         // SAFETY: the window and the icons are owned by the active tray.
         self.installed = unsafe { Shell_NotifyIconW(NIM_MODIFY, &data).as_bool() };

@@ -107,6 +107,13 @@ impl Engine {
         Ok(())
     }
 
+    pub fn forget_exited(&mut self, pid: u32, creation: u64) {
+        if !self.active() {
+            self.selected
+                .retain(|t| (t.pid, t.creation) != (pid, creation));
+        }
+    }
+
     pub fn recover(&mut self) -> Result<(), String> {
         if !self.active() {
             self.pending = journal::load(&self.dir)?;
@@ -147,7 +154,8 @@ impl Engine {
         Ok(())
     }
 
-    fn require_work(&self) -> Result<(), String> {
+    /// A pending or unreadable recovery journal also blocks irreversible actions.
+    pub fn require_work(&self) -> Result<(), String> {
         if self.active() || !journal::load(&self.dir)?.is_empty() {
             return Err("Сначала верните профиль «Работа».".into());
         }

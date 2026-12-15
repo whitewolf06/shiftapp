@@ -1,4 +1,5 @@
 #![windows_subsystem = "windows"]
+mod approval;
 mod config;
 mod forgotten;
 mod icons;
@@ -133,6 +134,7 @@ impl App {
             menu::CLEAR => Action::Clear,
             menu::EXIT => Action::Exit,
             menu::PICK => return self.send(Command::List),
+            menu::REVIEW => return self.send(Command::Review),
             _ => return Ok(()),
         };
         self.send(Command::Apply(action))
@@ -158,6 +160,20 @@ impl App {
                             return Ok(true);
                         }
                     }
+                    Reply::Review(result) => match result {
+                        Ok(findings) if !self.exiting && self.pending == 0 => {
+                            if let Some(approval) = menu::review(
+                                self.hwnd,
+                                findings,
+                                self.state.active,
+                                self.config.test,
+                            )? {
+                                self.send(Command::Apply(Action::Finish(approval)))?;
+                            }
+                        }
+                        Ok(_) => {}
+                        Err(e) => self.state.error = Some(e),
+                    },
                     Reply::List(result) => match result {
                         Ok(list) if !self.exiting && self.pending == 0 => {
                             if let Some(selection) = menu::choose(self.hwnd, &list, &self.state)? {

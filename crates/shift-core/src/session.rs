@@ -1,3 +1,4 @@
+use crate::approval::Approval;
 use crate::config::Config;
 use crate::projects::Selection;
 use shift_core::profile::Engine;
@@ -6,6 +7,7 @@ use std::process::{Child, Command, Stdio};
 #[derive(Debug)]
 pub enum Action {
     Choose(Selection),
+    Finish(Approval),
     Clear,
     Work,
     Game,
@@ -22,6 +24,7 @@ pub struct State {
     pub title: String,
     pub active: bool,
     pub error: Option<String>,
+    pub completed: Option<u32>,
     pub closing: bool,
 }
 
@@ -74,6 +77,7 @@ impl Session {
             title,
             active: self.engine.active(),
             error: result.err(),
+            completed: None,
             closing,
         }
     }
@@ -81,8 +85,20 @@ impl Session {
     pub fn apply(&mut self, action: Action) -> State {
         use Action::*;
         let closing = matches!(action, Exit);
+        let mut completed = None;
         let result = match action {
             Choose(group) => self.choose(group),
+            Finish(_) if self.engine.active() || self.recovering => {
+                Err("Завершение доступно только в режиме «Работа».".into())
+            }
+            Finish(approval) => self
+                .engine
+                .require_work()
+                .and_then(|()| approval.finish())
+                .map(|(pid, creation)| {
+                    self.engine.forget_exited(pid, creation);
+                    completed = Some(pid);
+                }),
             Clear => self.engine.clear_selection().map(|()| {
                 self.label = None;
                 self.sample = None;
@@ -97,7 +113,10 @@ impl Session {
             Demo => self.select_demo(),
         };
         self.finish_recovery();
-        self.snapshot(result, closing)
+        State {
+            completed,
+            ..self.snapshot(result, closing)
+        }
     }
 
     fn finish_recovery(&mut self) {

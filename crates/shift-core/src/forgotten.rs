@@ -37,6 +37,28 @@ pub struct Finding {
     pub large_private: bool,
 }
 
+impl Finding {
+    pub fn port_text(&self) -> String {
+        self.ports
+            .iter()
+            .map(u16::to_string)
+            .collect::<Vec<_>>()
+            .join(", ")
+    }
+    pub fn memory_text(&self) -> String {
+        let size = |n: Option<u64>| match n {
+            Some(bytes) if bytes >= LARGE_BYTES => format!("{:.2} ГБ", bytes as f64 / 1e9),
+            Some(bytes) => format!("{:.1} МБ", bytes as f64 / 1e6),
+            None => "—".into(),
+        };
+        format!(
+            "Выделено {} · в ОЗУ {}",
+            size(self.private_bytes),
+            size(self.working_set)
+        )
+    }
+}
+
 fn age_seconds(now: SystemTime, creation: u64) -> Option<u64> {
     let elapsed = now.duration_since(SystemTime::UNIX_EPOCH).ok()?;
     let ticks = u64::try_from(elapsed.as_nanos() / 100)

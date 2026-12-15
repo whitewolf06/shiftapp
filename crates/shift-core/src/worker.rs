@@ -1,4 +1,5 @@
 use crate::{
+    forgotten::{self, Finding},
     projects::{self, Project},
     session::{Action, Session, State},
     window,
@@ -11,10 +12,12 @@ use std::{
 pub enum Command {
     Apply(Action),
     List,
+    Review,
 }
 pub enum Reply {
     Updated(State),
     List(Result<Vec<Project>, String>),
+    Review(Result<Vec<Finding>, String>),
 }
 
 pub struct Worker {
@@ -33,19 +36,25 @@ impl Worker {
                 while let Ok(command) = commands.recv() {
                     let answer = match command {
                         Command::Apply(action) => Reply::Updated(session.apply(action)),
-                        Command::List => {
+                        Command::List | Command::Review => {
+                            let review = matches!(command, Command::Review);
                             // Sampling and filesystem latency must never queue ahead of
                             // a hotkey or restoration on the single profile writer.
                             let output = results.clone();
                             match thread::Builder::new()
                                 .name("inventory".into())
                                 .spawn(move || {
-                                    let reply = Reply::List(projects::snapshot());
+                                    let reply = if review {
+                                        Reply::Review(forgotten::scan())
+                                    } else {
+                                        Reply::List(projects::snapshot())
+                                    };
                                     if output.send(reply).is_ok() {
                                         window::wake(address);
                                     }
                                 }) {
                                 Ok(_) => continue,
+                                Err(e) if review => Reply::Review(Err(e.to_string())),
                                 Err(e) => Reply::List(Err(e.to_string())),
                             }
                         }

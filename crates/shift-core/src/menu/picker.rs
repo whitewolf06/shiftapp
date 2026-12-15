@@ -109,14 +109,7 @@ impl Picker {
             project.private_bytes,
         );
         let label = format!("{name}  ·  {n}\t{stats}");
-        root.add(
-            menu.0.0 as usize,
-            &label,
-            MF_POPUP | flags(true, marked > 0),
-        )?;
-        // The root now destroys the submenu and its descendants on drop.
-        std::mem::forget(menu);
-        Ok(())
+        root.submenu(menu, &label, flags(true, marked > 0))
     }
 
     fn build(&mut self, projects: &[Project], locked: bool) -> Result<Popup, String> {

@@ -138,6 +138,7 @@ fn worktree_listener_is_excluded_while_serving_a_client() {
     let mut ack = [0; 1];
     stream.read_exact(&mut ack).unwrap();
     assert_eq!(&ack, b"!");
+    crate::approval::tests::rejects_late_client(item);
     assert!(!super::scan_with_min_age(0).unwrap().iter().any(ours));
     assert!(server.0.try_wait().unwrap().is_none());
     drop(stream);

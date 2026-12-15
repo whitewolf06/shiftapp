@@ -7,6 +7,25 @@ fn identity(process: &Process) -> (u32, u64) {
 }
 
 #[test]
+fn forget_only_the_exact_exited_instance_in_work_mode() {
+    let first = Fixture::new();
+    let second = Fixture::new();
+    let a = first.process();
+    let b = second.process();
+    let members = [identity(&a), identity(&b)];
+    let mut engine = first.engine();
+    engine.select_group(&members).unwrap();
+    engine.game().unwrap();
+    engine.forget_exited(a.target.pid, a.target.creation);
+    assert_eq!(engine.identities(), members);
+    engine.work().unwrap();
+    engine.forget_exited(a.target.pid, a.target.creation + 1);
+    assert_eq!(engine.identities(), members);
+    engine.forget_exited(a.target.pid, a.target.creation);
+    assert_eq!(engine.identities(), [identity(&b)]);
+}
+
+#[test]
 fn selection_is_atomic_and_bound_to_the_confirmed_snapshot() {
     let first = Fixture::new();
     let second = Fixture::new();

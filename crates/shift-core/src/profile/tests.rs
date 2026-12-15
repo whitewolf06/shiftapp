@@ -186,6 +186,7 @@ fn malformed_journal_blocks_changes_without_overwriting_the_file() {
     engine.select(process.target.pid).unwrap();
     let path = fixture.dir.join("recovery.json");
     fs::write(&path, b"{").unwrap();
+    assert!(engine.require_work().is_err());
     assert!(engine.game().is_err());
     assert!(engine.recover().is_err());
     assert_eq!(fs::read(path).unwrap(), b"{");

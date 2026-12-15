@@ -3,7 +3,9 @@ use crate::{
     tray::{self, Tray},
 };
 mod picker;
+mod review;
 pub use picker::choose;
+pub use review::review;
 use windows::{
     Win32::{
         Foundation::{HWND, LPARAM, POINT, WPARAM},
@@ -19,6 +21,7 @@ pub const EXIT: usize = 104;
 pub const DEMO: usize = 105;
 pub const PICK: usize = 106;
 pub const CLEAR: usize = 107;
+pub const REVIEW: usize = 108;
 struct Popup(HMENU);
 impl Popup {
     fn new() -> Result<Self, String> {
@@ -33,6 +36,12 @@ impl Popup {
     }
     fn blank(&self) -> Result<(), String> {
         self.add(0, "", MF_SEPARATOR)
+    }
+    fn submenu(&self, child: Popup, label: &str, flags: MENU_ITEM_FLAGS) -> Result<(), String> {
+        self.add(child.0.0 as usize, label, MF_POPUP | flags)?;
+        // The parent now owns and destroys the child menu on drop.
+        std::mem::forget(child);
+        Ok(())
     }
     fn show(&self, hwnd: HWND) -> Result<usize, String> {
         self.show_at(hwnd, Self::cursor()?)
@@ -80,6 +89,9 @@ pub fn open(hwnd: HWND, state: &State, tray: &Tray) -> Result<usize, String> {
 fn build(state: &State, key: impl Fn(i32) -> &'static str) -> Result<Popup, String> {
     let menu = Popup::new()?;
     menu.add(0, &state.title, MF_GRAYED)?;
+    if let Some(pid) = state.completed {
+        menu.add(0, &format!("Сервер с PID {pid} завершён"), MF_GRAYED)?;
+    }
     if state.active {
         menu.add(
             0,
@@ -112,6 +124,7 @@ fn build(state: &State, key: impl Fn(i32) -> &'static str) -> Result<Popup, Stri
     )?;
     menu.blank()?;
     menu.add(PICK, "Рабочие проекты и нагрузка…", MF_STRING)?;
+    menu.add(REVIEW, "Проверить забытые серверы…", MF_STRING)?;
     if state.target.is_some() {
         menu.add(CLEAR, "Сбросить выбор", enabled)?;
     }
