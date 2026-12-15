@@ -2,11 +2,12 @@
 mod dib;
 mod glyph;
 mod raster;
+mod text;
 
 use super::{HEIGHT, Item, View, WIDTH};
-use dib::{Style::*, Text};
 use glyph::{Glyph, icon};
 use raster::{Canvas, mix};
+use text::{Style::*, Text};
 use windows::Win32::Graphics::Gdi::HDC;
 
 struct Palette {
@@ -163,7 +164,7 @@ impl Frame<'_> {
         }
     }
 
-    fn labels(&self, t: &Text) -> Option<()> {
+    fn labels(&self, t: &mut Text) -> Option<()> {
         let p = self.palette;
         let v = self.view;
         t.label("ShiftApp", [53, 255, 32], p.text, Title)?;
