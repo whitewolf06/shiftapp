@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { Palette } from '@lucide/vue'
-import { comparing, palette } from './palettes'
+import { comparing, galleryBuild, palette } from './palettes'
 </script>
 
 <template>
-  <button class="palette-button row" aria-label="Сравнить палитры" :title="'Палитра · ' + palette.name"
+  <button v-if="galleryBuild" class="palette-button row" aria-label="Сравнить палитры" :title="'Палитра · ' + palette.name"
     @click="comparing = true">
     <Palette :size="16"/>
     <span class="chips" aria-hidden="true"><i/><i/><i/></span>

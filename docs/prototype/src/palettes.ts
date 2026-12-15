@@ -25,7 +25,8 @@ export const palettes: Palette[] = [
 ]
 
 export const palette = ref(coast)
-export const comparing = ref(document.body.dataset.start === 'palettes' || location.hash === '#palettes')
+export const galleryBuild = document.body.dataset.start === 'palettes'
+export const comparing = ref(galleryBuild)
 
 // A scope gets the same semantic colors in a preview and in the full app.
 export function colors(item: Palette, night: boolean, playing: boolean) {

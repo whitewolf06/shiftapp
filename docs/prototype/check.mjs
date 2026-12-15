@@ -29,6 +29,16 @@ try {
     await page.screenshot({ path: root + name + '.png', animations: 'disabled', clip })
     console.log('OK', name)
   }
+  const verifyColors = async (primary, mode) => {
+    await expect(page.locator('html')).toHaveAttribute('data-palette', 'coast')
+    await expect(page.locator('.palette-button')).toHaveCount(0)
+    const tokens = await page.evaluate(() => {
+      const style = getComputedStyle(document.documentElement)
+      return ['--wl-accent', '--mode'].map(key => style.getPropertyValue(key).trim().toLowerCase())
+    })
+    assert.deepEqual(tokens, [primary, mode])
+  }
+  await verifyColors('#53d4be', '#53d4be')
   await capture('overview')
   assert(await page.evaluate(() => document.fonts.check('500 14px "Legato Sans Core"')))
   await click('15 мин')
@@ -41,11 +51,19 @@ try {
   await click('Обзор')
   await click('Включить игровой режим')
   await click('Меню в трее')
-  await capture('tray', { x: 780, y: 337, width: 440, height: 531 })
+  const trayArea = { x: 780, y: 337, width: 440, height: 531 }
+  await verifyColors('#53d4be', '#f2a46e')
+  await capture('tray', trayArea)
   await click('Работа')
+  await verifyColors('#53d4be', '#53d4be')
+  await capture('tray-work', trayArea)
   await click('Открыть ShiftApp')
   await click('Светлая тема')
+  await verifyColors('#007367', '#007367')
   await capture('light')
+  await click('Включить игровой режим')
+  await verifyColors('#007367', '#a54c16')
+  await click('Вернуться к работе')
   await click('Тёмная тема')
   await click('Горячие клавиши')
   await expect(page.getByRole('dialog')).toBeVisible()
