@@ -1,0 +1,174 @@
+#![windows_subsystem = "windows"]
+mod config;
+mod icons;
+mod menu;
+mod session;
+mod targets;
+mod tray;
+mod window;
+mod worker;
+
+use config::Config;
+use session::{Action, Session, State};
+use tray::Tray;
+use windows::Win32::{
+    Foundation::HWND,
+    UI::WindowsAndMessaging::{MSG, WM_COMMAND, WM_HOTKEY},
+};
+use worker::{Command, Reply, Worker};
+
+fn main() {
+    let mut args = std::env::args_os().skip(1).peekable();
+    if args.peek().is_some_and(|arg| arg == "--demo-child") {
+        use std::io::Read;
+        let _ = std::io::stdin().read(&mut [0u8]);
+        return;
+    }
+    let test = std::env::args_os().any(|a| a == "--test-dir");
+    if let Err(e) = Config::parse(args).and_then(run) {
+        if test {
+            eprintln!("{e}");
+        } else {
+            window::error(&e);
+        }
+        std::process::exit(1);
+    }
+}
+
+struct App {
+    config: Config,
+    hwnd: HWND,
+    tray: Tray,
+    worker: Worker,
+    state: State,
+    sequence: u64,
+    pending: usize,
+    exiting: bool,
+}
+
+fn run(config: Config) -> Result<(), String> {
+    let _lock = config.lock()?;
+    let (session, state) = Session::open(&config);
+    let window = window::Window::create()?;
+    let tray = Tray::register(window.0)?;
+    let worker = Worker::start(session, window.0.0 as isize)?;
+    let mut app = App {
+        config,
+        hwnd: window.0,
+        tray,
+        worker,
+        state,
+        sequence: 0,
+        pending: 0,
+        exiting: false,
+    };
+    app.refresh()?;
+    window.dispatch(|message| app.handle(message))
+}
+
+impl App {
+    fn refresh(&mut self) -> Result<(), String> {
+        self.tray
+            .update(&self.state, self.pending > 0, !self.config.test);
+        if self.config.test {
+            self.config.report(
+                self.sequence,
+                &serde_json::json!({
+                    "pid":std::process::id(),
+                    "hwnd":self.hwnd.0 as isize,
+                    "mode":if self.state.active {"game"}else{"work"},
+                    "target_pid":self.state.target,
+                    "hotkey_registered":self.tray.keys[0],
+                    "keys":self.tray.keys,
+                    "tray":self.tray.installed,
+                    "error":self.state.error,
+                    "sequence":self.sequence
+                }),
+            )?;
+        }
+        Ok(())
+    }
+
+    fn send(&mut self, command: Command) -> Result<(), String> {
+        if self.exiting {
+            return Ok(());
+        }
+        self.exiting = matches!(command, Command::Apply(Action::Exit));
+        self.worker.send(command)?;
+        self.pending += 1;
+        self.tray.update(&self.state, true, false);
+        Ok(())
+    }
+
+    fn command(&mut self, id: usize) -> Result<(), String> {
+        let action = match id {
+            menu::WORK => Action::Work,
+            menu::GAME => Action::Game,
+            menu::TOGGLE => Action::Toggle,
+            menu::DEMO => Action::Demo,
+            menu::EXIT => Action::Exit,
+            menu::PICK => return self.send(Command::List),
+            _ => return Ok(()),
+        };
+        self.send(Command::Apply(action))
+    }
+
+    fn handle(&mut self, msg: &MSG) -> Result<bool, String> {
+        match msg.message {
+            window::REPLY => {
+                let Some(reply) = self.worker.receive() else {
+                    return Ok(false);
+                };
+                self.pending -= 1;
+                match reply {
+                    Reply::Updated(state) => {
+                        self.state = state;
+                        self.sequence += 1;
+                        if self.state.closing {
+                            if !self.config.test
+                                && let Some(e) = &self.state.error
+                            {
+                                window::error(e);
+                            }
+                            return Ok(true);
+                        }
+                    }
+                    Reply::List(result) => match result {
+                        Ok(list) if !self.exiting && self.pending == 0 => {
+                            if let Some(i) = menu::choose(self.hwnd, &list)? {
+                                let process = &list[i];
+                                self.send(Command::Apply(Action::Choose(
+                                    process.pid,
+                                    process.creation,
+                                )))?;
+                            }
+                        }
+                        Ok(_) => {}
+                        Err(e) => self.state.error = Some(e),
+                    },
+                }
+                self.refresh()?;
+            }
+            window::CLOSE => self.command(menu::EXIT)?,
+            window::EXPLORER => {
+                self.tray.install()?;
+                self.refresh()?;
+            }
+            // Production menu actions come from the ID returned by TrackPopupMenu.
+            WM_COMMAND if self.config.test => self.command(msg.wParam.0)?,
+            WM_HOTKEY if self.tray.handles(msg.wParam) => {
+                let key = msg.wParam.0 as i32;
+                self.command(match key {
+                    tray::GAME => menu::GAME,
+                    tray::WORK => menu::WORK,
+                    _ => menu::TOGGLE,
+                })?;
+            }
+            window::TRAY_EVENT if self.tray.menu_event(msg.lParam) && self.pending == 0 => {
+                self.command(menu::open(self.hwnd, &self.state, &self.tray)?)?;
+            }
+            _ => {}
+        }
+        Ok(false)
+    }
+}
