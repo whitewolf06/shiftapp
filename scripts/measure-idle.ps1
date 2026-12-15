@@ -1,6 +1,7 @@
 #requires -Version 5.1
 [CmdletBinding()]
 param(
+    [switch]$WithShift,
     [string]$Exe = 'target\release\shift-core.exe',
     [ValidateRange(1, 2147483647)][int]$Seconds = 300,
     [ValidateRange(0, 2147483)][int]$Warmup = 10,
@@ -169,7 +170,9 @@ $core = $null
 $ready = $null
 $problems = @()
 try {
-    $core = Start-Process -FilePath $Exe -ArgumentList ('--test-dir "' + $state + '"') -WorkingDirectory $state -WindowStyle Hidden -PassThru
+    $arguments = @('--test-dir', ('"' + $state + '"'))
+    if ($WithShift) { $arguments += '--test-shift' }
+    $core = Start-Process -FilePath $Exe -ArgumentList $arguments -WorkingDirectory $state -WindowStyle Hidden -PassThru
     [void]$core.Handle
     $report.pid = $core.Id
     $ready = Wait-CoreReady $core (Join-Path $state 'ready.json')
@@ -179,6 +182,7 @@ try {
     $report.tray = $ready.tray
     $report.hotkey_registered = $ready.hotkey_registered
     $report.keys = $ready.keys
+    $report.test_shift = $ready.test_shift
     if ($ready.mode -ne 'work' -or $null -ne $ready.target_pid) { throw 'Expected work mode without a target.' }
     if ($ready.tray -isnot [bool] -or !$ready.tray) { throw 'Tray icon unavailable.' }
     if ($ready.hotkey_registered -isnot [bool]) { throw 'Missing hotkey registration status.' }

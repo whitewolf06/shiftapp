@@ -1,6 +1,7 @@
 #requires -Version 7.0
 [CmdletBinding()]
 param(
+    [switch]$WithShift,
     [string]$Exe = (Join-Path $PSScriptRoot '../target/release/shift-core.exe'),
     [ValidateRange(1, 1000)][int]$Cycles = 20
 )
@@ -112,6 +113,7 @@ function Start-TestCore {
     $session.Hwnd = 0L
     $session.Sequence = -1L
     $arguments = @('--test-dir', ('"' + $folder + '"'), '--target-pid', $sleepers[0].Id)
+    if ($WithShift) { $arguments += '--test-shift' }
     $timer = [Diagnostics.Stopwatch]::StartNew()
     $session.Core = Start-Process -FilePath $Exe -ArgumentList $arguments -WorkingDirectory $folder `
         -WindowStyle Hidden -PassThru
@@ -121,6 +123,7 @@ function Start-TestCore {
 }
 
 function Send-TestMessage([int]$Message, [int]$Command, [int]$Data = 0) {
+    if ($WithShift -and $Message -eq $wmHotkey) { $Data = $Data -bor 4 }
     if ($session.Core.HasExited) { throw 'Test instance exited before dispatch.' }
     [ShiftSmoke.Window]::Post($session.Hwnd, $session.Core.Id, $Message, $Command, $Data)
 }
@@ -233,6 +236,7 @@ try {
 
     $summary = [ordered]@{
         result = 'pass'
+        test_shift = $WithShift.IsPresent
         finished_utc = [DateTimeOffset]::UtcNow.ToString('o')
         exe = $Exe
         sha256 = (Get-FileHash -LiteralPath $Exe -Algorithm SHA256).Hash
