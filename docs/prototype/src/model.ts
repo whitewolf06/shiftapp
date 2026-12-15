@@ -18,26 +18,26 @@ function job(name: string, pid: number, port: number | null, cpu: number,
 
 // Fictional snapshot. The demo has no bridge to the operating system.
 const sample = [
-  { name: 'whiteui', color: 'violet', icon: Layers3, jobs: [
+  { name: 'whiteui', color: 'primary', icon: Layers3, jobs: [
     job('node.exe', 8124, 5173, 6.1, 842, 1120),
     job('esbuild.exe', 9912, null, 2.3, 189, 295),
     job('node.exe', 36528, 5192, 0, 214, 22630, '3 дня'),
   ] },
-  { name: 'whitelife', color: 'mint', icon: Box, jobs: [
+  { name: 'whitelife', color: 'secondary', icon: Box, jobs: [
     job('node.exe', 34780, 3000, 3.7, 965, 1370),
     job('node.exe', 35090, 3001, 1.6, 652, 838),
     job('esbuild.exe', 16560, null, 0.9, 200, 215),
   ] },
-  { name: 'aikariv2', color: 'blue', icon: Orbit, jobs: [
+  { name: 'aikariv2', color: 'third', icon: Orbit, jobs: [
     job('node.exe', 49016, 5174, 2.8, 412, 621),
     job('node.exe', 48388, 8000, 1.1, 333, 562),
     job('esbuild.exe', 65292, null, 0.2, 83, 127),
   ] },
-  { name: 'forma', color: 'pink', icon: AudioLines, jobs: [
+  { name: 'forma', color: 'secondary', icon: AudioLines, jobs: [
     job('node.exe', 5372, 4200, 1.9, 374, 658),
     job('esbuild.exe', 12568, null, 0.6, 114, 173),
   ] },
-  { name: 'pingovochnaya_v2', color: 'amber', icon: Activity, jobs: [
+  { name: 'pingovochnaya_v2', color: 'primary', icon: Activity, jobs: [
     job('node.exe', 53180, 4319, 0, 186, 317, '12 дней'),
   ] },
 ]

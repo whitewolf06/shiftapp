@@ -4,14 +4,12 @@
   font-weight:100 700; font-display:swap;
 }
 * { box-sizing:border-box }
-body { margin:0; background:#101322; font:14px/1.38 var(--wl-font); color:var(--wl-text);
+body { margin:0; background:#101921; font:14px/1.38 var(--wl-font); color:var(--wl-text);
   font-variant-numeric:tabular-nums; text-rendering:optimizeLegibility; -webkit-font-smoothing:antialiased }
 :root {
-  --violet:var(--wl-accent); --mint:#59dac1; --amber:#ffb36b; --blue:#82baff; --pink:#ed96db;
   --line:color-mix(in srgb,var(--wl-border) 64%,transparent);
   --soft:color-mix(in srgb,var(--wl-bg) 53%,var(--wl-bg-raised));
 }
-[data-wl-theme="legato"] { --mint:#087d6d; --amber:#aa5b05; --pink:#ac408c; --blue:#316ab9 }
 @layer wl.reset {
 button, input { font:inherit; color:inherit }
 button { cursor:pointer; background:none; border:0; margin:0; padding:0; line-height:inherit }

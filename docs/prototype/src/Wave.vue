@@ -1,6 +1,4 @@
 <script setup lang="ts">
-import { game } from './model'
-
 const strokes = Array.from({ length: 72 }, (_, n) => {
   const t = n / 71
   return [
@@ -16,11 +14,11 @@ const strokes = Array.from({ length: 72 }, (_, n) => {
   <svg class="wave" viewBox="0 0 600 158" preserveAspectRatio="none" aria-hidden="true">
     <defs>
       <linearGradient id="flow" x1="0%" x2="100%">
-        <stop stop-color="#8671ff" stop-opacity="0"/>
-        <stop offset=".32" stop-color="#9881ff"/>
-        <stop offset=".57" :stop-color="game ? '#ff819e' : '#63a3ff'"/>
-        <stop offset=".81" :stop-color="game ? '#ffaf60' : '#45edc8'"/>
-        <stop offset="1" :stop-color="game ? '#ffcf8a' : '#a6fff1'"/>
+        <stop stop-color="var(--tail-bright)" stop-opacity="0"/>
+        <stop offset=".32" stop-color="var(--tail-bright)"/>
+        <stop offset=".58" stop-color="color-mix(in srgb, var(--tail-bright), var(--mode-bright))"/>
+        <stop offset=".81" stop-color="var(--mode-bright)"/>
+        <stop offset="1" stop-color="color-mix(in srgb, var(--mode-bright) 60%, white)"/>
       </linearGradient>
     </defs>
     <g stroke="url(#flow)" fill="none">

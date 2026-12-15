@@ -35,9 +35,9 @@ const periods = ['1', '5', '15'].map(value => ({ label: value + ' мин', value
       :options="periods" :model-value="period" @update:model-value="v => period = v || period"/>
   </div>
   <div class="metrics">
-    <Graph id="cpu" title="Процессор" color="violet" :value="load.cpu" :period="period"/>
-    <Graph id="memory" title="Оперативная память" color="mint" :value="load.ram" :period="period"/>
-    <Graph id="gpu" title="Видеокарта" color="amber" :value="load.gpu" :period="period"/>
+    <Graph id="cpu" title="Процессор" color="primary" :value="load.cpu" :period="period"/>
+    <Graph id="memory" title="Оперативная память" color="secondary" :value="load.ram" :period="period"/>
+    <Graph id="gpu" title="Видеокарта" color="third" :value="load.gpu" :period="period"/>
   </div>
 
   <div class="row spread section-head">

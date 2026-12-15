@@ -63,6 +63,6 @@ const visible = computed({
 .foot { margin-top:16px; flex-wrap:wrap }
 .foot svg,.details svg { color:var(--amber) }
 .details p { margin-top:13px; font-size:14px; line-height:1.5; color:var(--wl-text-2) }
-.empty svg { margin:0 auto 12px; color:var(--mint) }
+.empty svg { margin:0 auto 12px; color:var(--wl-success) }
 @media (max-width:580px) { .info { grid-template-columns:repeat(2,1fr) } .entry>.row { flex-wrap:wrap } }
 </style>

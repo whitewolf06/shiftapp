@@ -8,6 +8,7 @@ import 'legato-ui/styles/components/segmented.css'
 import 'legato-ui/styles/components/dialog.css'
 import 'legato-ui/themes/legato.css'
 import 'legato-ui/themes/legato-dark.css'
+import './palettes.css'
 import './base.css'
 import App from './App.vue'
 

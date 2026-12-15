@@ -1,0 +1,46 @@
+/* Override the Legato theme at its root so teleported dialogs inherit it too. */
+:root {
+  --wl-palette-bg:#11161b;
+  --wl-palette-bg-raised:#1a2026;
+  --wl-palette-bg-soft:#222a32;
+  --wl-palette-bg-hover:#2b353f;
+  --wl-palette-border:#38444f;
+  --wl-palette-border-2:#778695;
+  --wl-palette-text:#eef2f5;
+  --wl-palette-text-2:#bfc9d2;
+  --wl-palette-text-3:#9eacb9;
+  --wl-palette-on-accent:#0b1820;
+  --wl-palette-accent:var(--primary);
+  --wl-palette-accent-soft:color-mix(in srgb,var(--primary) 13%,var(--wl-bg));
+  --wl-palette-accent-hover:color-mix(in srgb,var(--primary) 78%,var(--wl-text));
+  --wl-palette-accent-soft-hover:color-mix(in srgb,var(--primary) 22%,var(--wl-bg));
+  --wl-palette-accent-border:color-mix(in srgb,var(--primary) 56%,var(--wl-bg));
+  --wl-palette-accent-border-hover:var(--primary);
+  --wl-palette-action-primary-active:color-mix(in srgb,var(--primary) 88%,black);
+  --wl-palette-toast-accent:var(--primary);
+  --wl-palette-tooltip-bg:var(--wl-text);
+  --wl-palette-tooltip-text:var(--wl-bg);
+  --wl-palette-mask-bg:rgb(6 12 18 / 64%);
+  --amber:#ffb56d;
+  --glow:color-mix(in srgb,var(--mode-bright) 40%,transparent);
+  --wallpaper:radial-gradient(ellipse 72% 105% at 96% 20%,color-mix(in srgb,var(--mode-bright) 23%,transparent),transparent),
+      radial-gradient(ellipse 80% 100% at 0% 93%,color-mix(in srgb,var(--tail-bright) 24%,transparent),transparent),#101921;
+}
+:root[data-wl-theme="legato"] {
+  --wl-palette-bg:#f9fbfc;
+  --wl-palette-bg-raised:white;
+  --wl-palette-bg-soft:#eef2f5;
+  --wl-palette-bg-hover:#e2e9ef;
+  --wl-palette-border:#cfd8de;
+  --wl-palette-border-2:#79858d;
+  --wl-palette-text:#18232e;
+  --wl-palette-text-2:#455563;
+  --wl-palette-text-3:#526574;
+  --wl-palette-on-accent:white;
+  --wl-palette-accent-soft:color-mix(in srgb,var(--primary) 9%,white);
+  --wl-palette-accent-hover:color-mix(in srgb,var(--primary) 82%,black);
+  --wl-palette-accent-soft-hover:color-mix(in srgb,var(--primary) 15%,white);
+  --wl-palette-action-primary-active:color-mix(in srgb,var(--primary) 68%,black);
+  --wl-palette-mask-bg:rgb(16 27 38 / 25%);
+  --amber:#904503;
+}

@@ -1,4 +1,5 @@
 import { chromium, expect } from '@playwright/test'
+import { checkPalettes } from './palettes.check.mjs'
 import { pathToFileURL } from 'node:url'
 import assert from 'node:assert/strict'
 
@@ -103,6 +104,7 @@ try {
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth
       && document.querySelector('main').scrollWidth <= document.querySelector('main').clientWidth + 1), String(width))
   }
+  await checkPalettes(page, root)
   assert.deepEqual(errors, [])
   console.log('Verified project selection, group lock, confirmations, tray, themes, widths and offline mode')
 } finally {

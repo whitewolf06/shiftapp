@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, watchEffect, watch, nextTick } from 'vue'
+import { onMounted, onUnmounted, watch, nextTick } from 'vue'
 import { WlDialog } from 'legato-ui'
 import { LayoutDashboard, Folders, Clock3, SquarePen, Minus, Square, Copy, X, Moon, Sun,
   Keyboard, PanelBottomOpen, Gamepad2, BriefcaseBusiness } from '@lucide/vue'
@@ -11,6 +11,9 @@ import Overview from './Overview.vue'
 import Projects from './Projects.vue'
 import Review from './Review.vue'
 import Tray from './Tray.vue'
+import PaletteButton from './PaletteButton.vue'
+import PaletteGallery from './PaletteGallery.vue'
+import { comparing, usePalette } from './palettes'
 
 const items = [
   { key: 'overview', icon: LayoutDashboard }, { key: 'projects', icon: Folders }, { key: 'review', icon: Clock3 },
@@ -22,19 +25,19 @@ function minimize() {
   tray.value = false
 }
 function keydown(e: KeyboardEvent) {
-  if (exited.value || confirmation.value || help.value) return
+  if (comparing.value || exited.value || confirmation.value || help.value) return
   if (e.key === 'Escape' && tray.value) { tray.value = false; return }
   if (e.key === 'Escape' && changed.value) draft.value = [...selected.value]
-
 }
 onMounted(() => window.addEventListener('keydown', keydown))
 onUnmounted(() => window.removeEventListener('keydown', keydown))
-watchEffect(() => { document.documentElement.dataset.wlTheme = dark.value ? 'legato-dark' : 'legato' })
+usePalette()
 watch(page, async () => { await nextTick(); document.querySelector('main')?.scrollTo(0, 0) })
 </script>
 
 <template>
-  <div class="desktop" :class="{ playing: game }">
+  <div class="desktop">
+    <PaletteGallery v-if="comparing"/>
     <Tray v-if="hidden"/>
     <div v-else class="window" :class="{ maximized }">
       <aside>
@@ -77,6 +80,7 @@ watch(page, async () => { await nextTick(); document.querySelector('main')?.scro
         <header class="row spread">
           <div class="row title"><h1>{{ pages[page] }}</h1><span title="Демонстрационные данные. Кнопки меняют только макет.">Демо</span></div>
           <div class="row controls">
+            <PaletteButton/>
             <button class="icon theme" :aria-label="dark ? 'Светлая тема' : 'Тёмная тема'" @click="dark = !dark">
               <Sun v-if="dark" :size="17"/><Moon v-else :size="17"/>
             </button>
@@ -105,14 +109,12 @@ watch(page, async () => { await nextTick(); document.querySelector('main')?.scro
 </template>
 
 <style scoped>
-.desktop { --mode:var(--mint); display:grid; place-items:center; min-height:100dvh; padding:22px;
-  background:radial-gradient(ellipse 70% 100% at 100% 20%,#214250,transparent),
-    radial-gradient(ellipse 70% 100% at 0 90%,#392e61,transparent),#121828 }
-.desktop.playing { --mode:var(--amber) }
+.desktop { display:grid; place-items:center; min-height:100dvh; padding:22px;
+  background:var(--wallpaper) }
 .window { display:grid; grid-template-columns:228px minmax(0,1fr); width:min(1144px,100%);
   height:min(808px,calc(100dvh - 44px)); min-height:590px; background:var(--wl-bg);
   border-radius:15px; border:1px solid var(--wl-border); overflow:hidden;
-  box-shadow:0 32px 80px #05051659,0 3px 15px #080a1c38 }
+  box-shadow:0 32px 80px #02070b59,0 3px 15px #07101538 }
 .window.maximized { position:fixed; inset:0; width:100%; height:100dvh; border:0; border-radius:0 }
 aside { background:var(--soft); border-right:1px solid var(--line); padding:0 12px; display:flex; flex-direction:column; overflow:auto }
 aside .brand { height:74px; flex:none; padding-left:11px }
