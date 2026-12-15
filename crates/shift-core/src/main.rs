@@ -2,6 +2,7 @@
 mod config;
 mod icons;
 mod menu;
+mod projects;
 mod session;
 mod targets;
 mod tray;
@@ -19,6 +20,16 @@ use worker::{Command, Reply, Worker};
 
 fn main() {
     let mut args = std::env::args_os().skip(1).peekable();
+    if args.peek().is_some_and(|arg| arg == "--list-projects") {
+        let output = projects::snapshot().and_then(|items| {
+            serde_json::to_writer(std::io::stdout().lock(), &items).map_err(|e| e.to_string())
+        });
+        if let Err(error) = output {
+            eprintln!("{error}");
+            std::process::exit(1);
+        }
+        return;
+    }
     if args.peek().is_some_and(|arg| arg == "--demo-child") {
         use std::io::Read;
         let _ = std::io::stdin().read(&mut [0u8]);

@@ -1,79 +1,41 @@
-//! On-demand tray candidates. Open only allowlisted images and never request write access.
-use std::{mem::size_of, ptr::from_mut};
+//! Read a single development-process snapshot when requested, outside the message loop.
+mod cwd;
+mod identity;
+mod metrics;
+
+use std::{collections::HashSet, mem::size_of, path::PathBuf, thread, time::Duration};
 use windows::{
     Win32::{
-        Foundation::{ERROR_NO_MORE_FILES, FILETIME, HANDLE, STILL_ACTIVE},
-        Security::{
-            CopySid, GetTokenInformation, PSID, SECURITY_MAX_SID_SIZE, TOKEN_QUERY, TOKEN_USER,
-            TokenSessionId, TokenUser,
-        },
-        System::{
-            Diagnostics::ToolHelp::{
-                CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW,
-                TH32CS_SNAPPROCESS,
-            },
-            ProcessStatus::{GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS},
-            Threading::{
-                ABOVE_NORMAL_PRIORITY_CLASS, GetCurrentProcess, GetExitCodeProcess,
-                GetPriorityClass, GetProcessTimes, NORMAL_PRIORITY_CLASS, OpenProcess,
-                OpenProcessToken, PROCESS_CREATION_FLAGS, PROCESS_NAME_WIN32,
-                PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW,
-            },
+        Foundation::{ERROR_NO_MORE_FILES, HANDLE},
+        System::Diagnostics::ToolHelp::{
+            CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW,
+            TH32CS_SNAPPROCESS,
         },
     },
-    core::{Owned, PWSTR},
+    core::Owned,
 };
 
-#[derive(Debug)]
+const SAMPLE_INTERVAL: Duration = Duration::from_millis(350);
+
+#[derive(Debug, Clone, serde::Serialize)]
 pub struct Candidate {
     pub pid: u32,
     pub creation: u64,
-    pub label: String,
+    pub name: String,
+    pub parent_pid: u32,
+    pub cpu_percent: Option<f64>,
+    pub working_set: Option<u64>,
+    pub private_bytes: Option<u64>,
+    pub eligible: bool,
+    #[serde(skip)]
+    pub cwd: Option<PathBuf>,
 }
 
-// A SID is DWORD aligned. The tail stays zeroed so equal-length copies compare by value.
-type Sid = [u32; SECURITY_MAX_SID_SIZE as usize / size_of::<u32>()];
-
-#[repr(C)]
-#[derive(Default)]
-struct UserInfo {
-    user: TOKEN_USER,
-    storage: Sid,
-}
-
-fn identity(process: HANDLE) -> windows::core::Result<(u32, Sid)> {
-    let mut raw = HANDLE::default();
-    let mut session = 0u32;
-    let mut user = UserInfo::default();
-    let mut copied = Sid::default();
-    let mut bytes = 0;
-    // SAFETY: process is a live process handle or the current process pseudo-handle.
-    // Only a successful open transfers ownership. Both output buffers are aligned and
-    // sized for the requested information class. Copy the returned SID before user moves.
-    unsafe {
-        OpenProcessToken(process, TOKEN_QUERY, &mut raw)?;
-        let token = Owned::new(raw);
-        GetTokenInformation(
-            *token,
-            TokenSessionId,
-            Some(from_mut(&mut session).cast()),
-            size_of::<u32>() as u32,
-            &mut bytes,
-        )?;
-        GetTokenInformation(
-            *token,
-            TokenUser,
-            Some(from_mut(&mut user).cast()),
-            size_of::<UserInfo>() as u32,
-            &mut bytes,
-        )?;
-        CopySid(
-            SECURITY_MAX_SID_SIZE,
-            PSID(copied.as_mut_ptr().cast()),
-            user.user.User.Sid,
-        )?;
-    }
-    Ok((session, copied))
+struct Process {
+    pid: u32,
+    parent_pid: u32,
+    name: String,
+    handle: Owned<HANDLE>,
 }
 
 fn allowed(name: &str) -> bool {
@@ -84,81 +46,19 @@ fn allowed(name: &str) -> bool {
     ) || (lower.starts_with("seefactory-editor") && lower.ends_with(".exe"))
 }
 
-fn inspect(pid: u32, name: &str, owner: &(u32, Sid), path: &mut [u16]) -> Option<Candidate> {
-    // SAFETY: a successful call returns a new non-inheritable handle to one process.
-    let process =
-        unsafe { Owned::new(OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?) };
-    if identity(*process).ok()? != *owner {
-        return None;
-    }
-    // SAFETY: the queried process handle is held until all of its metadata is read.
-    let priority = unsafe { GetPriorityClass(*process) };
-    if !matches!(
-        PROCESS_CREATION_FLAGS(priority),
-        NORMAL_PRIORITY_CLASS | ABOVE_NORMAL_PRIORITY_CLASS
-    ) {
-        return None;
-    }
-
-    // A PID from a ToolHelp snapshot might have been reused by an unrelated image.
-    let mut length = path.len() as u32;
-    // SAFETY: length is the writable capacity in UTF-16 code units, not bytes.
-    unsafe {
-        QueryFullProcessImageNameW(
-            *process,
-            PROCESS_NAME_WIN32,
-            PWSTR(path.as_mut_ptr()),
-            &mut length,
-        )
-        .ok()?;
-    }
-    let file = path
-        .get(..length as usize)?
-        .rsplit(|&c| c == b'\\' as u16)
-        .next()?;
-    if !String::from_utf16(file).ok()?.eq_ignore_ascii_case(name) {
-        return None;
-    }
-
-    let mut created = FILETIME::default();
-    let mut exited = FILETIME::default();
-    let mut kernel = FILETIME::default();
-    let mut user = FILETIME::default();
-    // SAFETY: independent FILETIME buffers remain valid for the synchronous call.
-    unsafe {
-        GetProcessTimes(*process, &mut created, &mut exited, &mut kernel, &mut user).ok()?;
-    }
-    let mut status = 0;
-    // SAFETY: the query-only handle remains live and status is a writable DWORD.
-    unsafe {
-        GetExitCodeProcess(*process, &mut status).ok()?;
-    }
-    if status != STILL_ACTIVE.0 as u32 {
-        return None;
-    }
-    let creation = (u64::from(created.dwHighDateTime) << 32) | u64::from(created.dwLowDateTime);
-    let mut label = format!("{name} · PID {pid}");
-    let size = size_of::<PROCESS_MEMORY_COUNTERS>() as u32;
-    let mut memory = PROCESS_MEMORY_COUNTERS {
-        cb: size,
-        ..Default::default()
-    };
-    // SAFETY: size matches the output structure. Missing memory data is not a zero reading.
-    if unsafe { GetProcessMemoryInfo(*process, &mut memory, size) }.is_ok() {
-        let mib = memory.WorkingSetSize / (1024 * 1024);
-        label.push_str(&format!(" · {mib} МиБ"));
-    }
-    Some(Candidate {
-        pid,
-        creation,
-        label,
-    })
+fn take_name(entry: &PROCESSENTRY32W, seen: &mut HashSet<u32>) -> Option<String> {
+    let end = entry
+        .szExeFile
+        .iter()
+        .position(|&c| c == 0)
+        .unwrap_or(entry.szExeFile.len());
+    let name = String::from_utf16(&entry.szExeFile[..end]).ok()?;
+    (allowed(&name) && seen.insert(entry.th32ProcessID)).then_some(name)
 }
 
-pub fn list() -> Result<Vec<Candidate>, String> {
-    // SAFETY: the pseudo-handle is valid for the current process and must not be closed.
-    let owner = identity(unsafe { GetCurrentProcess() })
-        .map_err(|e| format!("Не удалось определить текущего пользователя и сеанс. {e}"))?;
+fn enumerate() -> Result<Vec<Process>, String> {
+    let owner = identity::current()?;
+    let mut seen = HashSet::new();
     // SAFETY: the snapshot handle is owned once, only after a successful API call.
     let snapshot = unsafe {
         Owned::new(
@@ -175,16 +75,17 @@ pub fn list() -> Result<Vec<Candidate>, String> {
     // SAFETY: the snapshot remains open and dwSize describes the whole writable entry.
     let mut result = unsafe { Process32FirstW(*snapshot, &mut entry) };
     while result.is_ok() {
-        let end = entry
-            .szExeFile
-            .iter()
-            .position(|&c| c == 0)
-            .unwrap_or(entry.szExeFile.len());
-        if let Ok(name) = String::from_utf16(&entry.szExeFile[..end])
-            && allowed(&name)
-            && let Some(item) = inspect(entry.th32ProcessID, &name, &owner, &mut path)
+        let pid = entry.th32ProcessID;
+        if let Some(name) = take_name(&entry, &mut seen)
+            && let Some(handle) = identity::verified(pid, &name, &owner, &mut path)
+            && metrics::eligible(&handle).is_some()
         {
-            candidates.push((name.to_ascii_lowercase(), item));
+            candidates.push(Process {
+                pid,
+                parent_pid: entry.th32ParentProcessID,
+                name,
+                handle,
+            });
         }
         // SAFETY: same snapshot and entry buffer as Process32FirstW. No field is borrowed.
         result = unsafe { Process32NextW(*snapshot, &mut entry) };
@@ -194,28 +95,124 @@ pub fn list() -> Result<Vec<Candidate>, String> {
     {
         return Err(format!("Не удалось дочитать список процессов. {error}"));
     }
-    candidates.sort_unstable_by(|(a, left), (b, right)| a.cmp(b).then(left.pid.cmp(&right.pid)));
-    Ok(candidates.into_iter().map(|(_, item)| item).collect())
+    Ok(candidates)
+}
+
+pub fn list() -> Result<Vec<Candidate>, String> {
+    let processors = metrics::processors();
+    let started: Vec<_> = enumerate()?
+        .into_iter()
+        .filter_map(|process| {
+            let first = metrics::Sample::read(&process.handle)?;
+            Some((process, first))
+        })
+        .collect();
+    if started.is_empty() {
+        return Ok(Vec::new());
+    }
+    // Hold each handle across the shared interval to avoid sampling a replacement PID.
+    thread::sleep(SAMPLE_INTERVAL);
+    // Finish all CPU measurements before slower metadata reads can skew the window.
+    let measured: Vec<_> = started
+        .into_iter()
+        .map(|(process, first)| {
+            let cpu_percent = metrics::Sample::read(&process.handle)
+                .and_then(|end| first.percent(&end, processors));
+            (process, first.creation, cpu_percent)
+        })
+        .collect();
+
+    let mut candidates = Vec::with_capacity(measured.len());
+    for (process, creation, cpu_percent) in measured {
+        let Process {
+            pid,
+            parent_pid,
+            name,
+            handle,
+        } = process;
+        if !identity::alive(&handle) {
+            continue;
+        }
+        let Some(eligible) = metrics::eligible(&handle) else {
+            continue;
+        };
+        let (working_set, private_bytes) = metrics::memory(&handle);
+        let cwd = cwd::read(pid, creation);
+        if identity::alive(&handle) {
+            candidates.push(Candidate {
+                pid,
+                creation,
+                name,
+                parent_pid,
+                cpu_percent,
+                working_set,
+                private_bytes,
+                eligible,
+                cwd,
+            });
+        }
+    }
+    candidates.sort_by_cached_key(|item| (item.name.to_ascii_lowercase(), item.pid));
+    Ok(candidates)
 }
 
 #[cfg(test)]
 mod tests {
-    use super::allowed;
+    use super::*;
 
     #[test]
-    fn verifies_the_owner_and_live_image_on_a_real_handle() {
-        // SAFETY: the current process pseudo-handle is always valid in this process.
-        let owner = super::identity(unsafe { super::GetCurrentProcess() }).unwrap();
+    fn verifies_live_metrics_without_accessing_the_working_directory() {
+        let owner = identity::current().unwrap();
         let exe = std::env::current_exe().unwrap();
         let name = exe.file_name().unwrap().to_str().unwrap();
         let pid = std::process::id();
-        let mut buffer = vec![0; 32768];
-        let candidate = super::inspect(pid, name, &owner, &mut buffer).unwrap();
-        assert_eq!(candidate.pid, pid);
-        assert!(candidate.creation > 0);
-        assert!(super::inspect(pid, "node.exe", &owner, &mut buffer).is_none());
-        let foreign = (owner.0.wrapping_add(1), owner.1);
-        assert!(super::inspect(pid, name, &foreign, &mut buffer).is_none());
+        let handle = identity::verified(pid, name, &owner, &mut vec![0; 32768]).unwrap();
+        let first = metrics::Sample::read(&handle).unwrap();
+        let (working_set, private_bytes) = metrics::memory(&handle);
+        assert!(working_set.unwrap() > 0);
+        assert!(private_bytes.unwrap() > 0);
+        let second = metrics::Sample::read(&handle).unwrap();
+        assert!(first.creation > 0);
+        assert_eq!(first.creation, second.creation);
+        let cpu = first.percent(&second, metrics::processors()).unwrap();
+        assert!((0.0..=100.0).contains(&cpu));
+    }
+
+    #[test]
+    fn keeps_same_name_processes_distinct_and_suppresses_duplicate_pids() {
+        let mut seen = HashSet::new();
+        let mut entry = PROCESSENTRY32W {
+            th32ProcessID: 42,
+            ..Default::default()
+        };
+        for (output, unit) in entry.szExeFile.iter_mut().zip("node.exe".encode_utf16()) {
+            *output = unit;
+        }
+        assert_eq!(take_name(&entry, &mut seen).as_deref(), Some("node.exe"));
+        assert_eq!(take_name(&entry, &mut seen), None);
+        entry.th32ProcessID += 1;
+        assert_eq!(take_name(&entry, &mut seen).as_deref(), Some("node.exe"));
+    }
+
+    #[test]
+    fn serialization_excludes_the_working_directory_and_keeps_unknown_values() {
+        let candidate = Candidate {
+            pid: 123,
+            creation: 42,
+            name: "node.exe".into(),
+            parent_pid: 45,
+            cpu_percent: None,
+            working_set: Some(1500),
+            private_bytes: None,
+            eligible: false,
+            cwd: Some(PathBuf::from("private")),
+        };
+        let json = serde_json::to_value(&candidate).unwrap();
+        assert!(json.get("cwd").is_none());
+        assert!(json["cpu_percent"].is_null());
+        assert!(json["private_bytes"].is_null());
+        assert_eq!(json["working_set"], 1500);
+        assert_eq!(json["eligible"], false);
     }
 
     #[test]

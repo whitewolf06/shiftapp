@@ -124,7 +124,12 @@ pub fn choose(hwnd: HWND, targets: &[Candidate]) -> Result<Option<usize>, String
         MF_GRAYED,
     )?;
     for (i, target) in targets.iter().enumerate() {
-        menu.add(i + 1, &target.label, MF_STRING)?;
+        let flags = if target.eligible {
+            MF_STRING
+        } else {
+            MF_GRAYED
+        };
+        menu.add(i + 1, &crate::projects::process_line(target), flags)?;
     }
     menu.blank()?;
     menu.add(targets.len() + 1, "Отмена", MF_STRING)?;
