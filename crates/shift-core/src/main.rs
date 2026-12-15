@@ -61,7 +61,7 @@ fn run(config: Config) -> Result<(), String> {
     let _lock = config.lock()?;
     let (session, state) = Session::open(&config);
     let window = window::Window::create()?;
-    let tray = Tray::register(window.0)?;
+    let tray = Tray::register(window.0, config.test_shift)?;
     let worker = Worker::start(session, window.0.0 as isize)?;
     let mut app = App {
         config,
@@ -89,8 +89,11 @@ impl App {
                     "hwnd":self.hwnd.0 as isize,
                     "mode":if self.state.active {"game"}else{"work"},
                     "target_pid":self.state.target,
+                    "targets":self.state.members.iter().map(|m|m.0).collect::<Vec<_>>(),
+                    "pending_count":self.state.pending_count,
                     "hotkey_registered":self.tray.keys[0],
                     "keys":self.tray.keys,
+                    "test_shift":self.config.test_shift,
                     "tray":self.tray.installed,
                     "error":self.state.error,
                     "sequence":self.sequence
@@ -117,6 +120,7 @@ impl App {
             menu::GAME => Action::Game,
             menu::TOGGLE => Action::Toggle,
             menu::DEMO => Action::Demo,
+            menu::CLEAR => Action::Clear,
             menu::EXIT => Action::Exit,
             menu::PICK => return self.send(Command::List),
             _ => return Ok(()),
@@ -146,12 +150,8 @@ impl App {
                     }
                     Reply::List(result) => match result {
                         Ok(list) if !self.exiting && self.pending == 0 => {
-                            if let Some(i) = menu::choose(self.hwnd, &list)? {
-                                let process = &list[i];
-                                self.send(Command::Apply(Action::Choose(
-                                    process.pid,
-                                    process.creation,
-                                )))?;
+                            if let Some(selection) = menu::choose(self.hwnd, &list, &self.state)? {
+                                self.send(Command::Apply(Action::Choose(selection)))?;
                             }
                         }
                         Ok(_) => {}

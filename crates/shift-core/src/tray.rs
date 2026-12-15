@@ -23,6 +23,7 @@ pub struct Tray {
     icons: Icons,
     pub installed: bool,
     pub keys: [bool; 3],
+    test_shift: bool,
     modern: bool,
 }
 fn copy_text<const N: usize>(dest: &mut [u16; N], s: &str) {
@@ -32,25 +33,23 @@ fn copy_text<const N: usize>(dest: &mut [u16; N], s: &str) {
 }
 
 impl Tray {
-    pub fn register(window: HWND) -> Result<Self, String> {
+    pub fn register(window: HWND, test_shift: bool) -> Result<Self, String> {
         let mut tray = Self {
             window,
             icons: Icons::new()?,
             installed: false,
             keys: [false; 3],
+            test_shift,
             modern: false,
         };
+        let mut modifiers = MOD_CONTROL | MOD_ALT | MOD_NOREPEAT;
+        if test_shift {
+            modifiers |= MOD_SHIFT;
+        }
         for (i, (id, key, _)) in KEYS.iter().enumerate() {
             // SAFETY: window is owned by this thread and lives for the registration.
-            tray.keys[i] = unsafe {
-                RegisterHotKey(
-                    Some(window),
-                    *id,
-                    MOD_CONTROL | MOD_ALT | MOD_NOREPEAT,
-                    key.0.into(),
-                )
-                .is_ok()
-            };
+            tray.keys[i] =
+                unsafe { RegisterHotKey(Some(window), *id, modifiers, key.0.into()).is_ok() };
         }
         tray.install()?;
         Ok(tray)
@@ -84,7 +83,13 @@ impl Tray {
     }
     pub fn key(&self, id: i32) -> &'static str {
         let idx = (id - 1) as usize;
-        if self.keys[idx] {
+        if self.keys[idx] && self.test_shift {
+            [
+                "Ctrl+Alt+Shift+F10",
+                "Ctrl+Alt+Shift+F9",
+                "Ctrl+Alt+Shift+F11",
+            ][idx]
+        } else if self.keys[idx] {
             KEYS[idx].2
         } else {
             "сочетание недоступно"
@@ -107,15 +112,13 @@ impl Tray {
         let mut data = self.data();
         data.hIcon = self.icons.get(state.active);
         let title = if pending {
-            "Переключение…"
+            "Обработка…"
         } else if state.active {
             "Игра"
         } else {
             "Работа"
         };
-        let target = state
-            .target
-            .map_or_else(|| "Выберите процесс".to_owned(), |pid| format!("PID {pid}"));
+        let target = &state.title;
         let caption = format!("ShiftApp · {title}\n{target}\n{}", self.key(TOGGLE));
         copy_text(&mut data.szTip, &caption);
         if notify && let Some(error) = &state.error {

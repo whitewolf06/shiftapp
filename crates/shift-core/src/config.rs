@@ -11,15 +11,22 @@ use windows::core::HSTRING;
 pub struct Config {
     pub dir: PathBuf,
     pub pid: Option<u32>,
+    pub project: Option<PathBuf>,
+    pub inventory: Option<PathBuf>,
     pub test: bool,
+    pub test_shift: bool,
 }
 
 impl Config {
     pub fn parse(mut args: impl Iterator<Item = OsString>) -> Result<Self, String> {
         let mut pid = None;
+        let mut project = None;
+        let mut inventory = None;
+        let mut test_shift = false;
         let mut dir = None;
         while let Some(arg) = args.next() {
             match arg.to_str() {
+                Some("--test-shift") if !test_shift => test_shift = true,
                 Some("--test-dir") if dir.is_none() => {
                     let path = args
                         .next()
@@ -28,7 +35,23 @@ impl Config {
                         .ok_or("Нужен абсолютный путь к тестовой папке.")?;
                     dir = Some(path);
                 }
-                Some("--target-pid") if pid.is_none() => {
+                Some("--target-project") if project.is_none() && pid.is_none() => {
+                    project = Some(
+                        args.next()
+                            .map(PathBuf::from)
+                            .filter(|p| p.is_absolute())
+                            .ok_or("Укажите полный путь к корню проекта.")?,
+                    );
+                }
+                Some("--inventory") if inventory.is_none() => {
+                    inventory = Some(
+                        args.next()
+                            .map(PathBuf::from)
+                            .filter(|p| p.is_absolute())
+                            .ok_or("Нужен полный путь к файлу снимка.")?,
+                    );
+                }
+                Some("--target-pid") if pid.is_none() && project.is_none() => {
                     pid = Some(
                         args.next()
                             .and_then(|s| s.to_str()?.parse::<u32>().ok())
@@ -36,16 +59,33 @@ impl Config {
                             .ok_or("Проверьте PID выбранного процесса.")?,
                     );
                 }
-                _ => return Err("Для выбора процесса используйте --target-pid и его номер.".into()),
+                _ => {
+                    return Err(
+                        "Укажите один параметр выбора — --target-project или --target-pid.".into(),
+                    );
+                }
             }
         }
         let test = dir.is_some();
+        if test_shift && !test {
+            return Err("Дополнительная клавиша Shift доступна только в тестовой папке.".into());
+        }
+        if inventory.is_some() && (!test || project.is_none()) {
+            return Err("Тестовый снимок требует --test-dir и --target-project.".into());
+        }
         let dir = dir
             .or_else(|| {
                 env::var_os("LOCALAPPDATA").map(|root| PathBuf::from(root).join("ShiftApp"))
             })
             .ok_or("Не удалось найти папку LocalAppData.")?;
-        Ok(Self { dir, pid, test })
+        Ok(Self {
+            dir,
+            pid,
+            project,
+            inventory,
+            test,
+            test_shift,
+        })
     }
 
     pub fn lock(&self) -> Result<File, String> {
@@ -101,7 +141,12 @@ mod tests {
             vec!["--target-pid"],
             vec!["--target-pid", "20", "--target-pid", "21"],
             vec!["--test-dir", "relative"],
+            vec!["--target-project", "relative"],
+            vec!["--target-project", r"C:\work", "--target-pid", "56"],
+            vec!["--target-pid", "56", "--target-project", r"C:\work"],
+            vec!["--inventory", r"C:\snapshot.json"],
             vec!["--unknown"],
+            vec!["--test-shift"],
         ] {
             assert!(Config::parse(args.into_iter().map(OsString::from)).is_err());
         }

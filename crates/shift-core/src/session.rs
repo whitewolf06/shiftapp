@@ -1,10 +1,12 @@
 use crate::config::Config;
+use crate::projects::Selection;
 use shift_core::profile::Engine;
 use std::process::{Child, Command, Stdio};
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Debug)]
 pub enum Action {
-    Choose(u32, u64),
+    Choose(Selection),
+    Clear,
     Work,
     Game,
     Toggle,
@@ -15,8 +17,10 @@ pub enum Action {
 #[derive(Default)]
 pub struct State {
     pub target: Option<u32>,
+    pub members: Vec<(u32, u64)>,
+    pub pending_count: usize,
+    pub title: String,
     pub active: bool,
-    pub demo: bool,
     pub error: Option<String>,
     pub closing: bool,
 }
@@ -24,6 +28,8 @@ pub struct State {
 pub struct Session {
     engine: Engine,
     sample: Option<Child>,
+    label: Option<String>,
+    recovering: bool,
 }
 
 impl Session {
@@ -31,10 +37,17 @@ impl Session {
         let mut session = Self {
             engine: Engine::new(config.dir.clone()),
             sample: None,
+            label: None,
+            recovering: true,
         };
-        let result = session.engine.recover().and_then(|()| {
+        let recovered = session.engine.recover();
+        session.finish_recovery();
+        let result = recovered.and_then(|()| {
             if let Some(pid) = config.pid {
                 session.engine.select(pid)?;
+            }
+            if let Some(root) = &config.project {
+                session.choose(Selection::from_path(root, config.inventory.as_deref())?)?;
             }
             Ok(())
         });
@@ -43,10 +56,23 @@ impl Session {
     }
 
     fn snapshot(&self, result: Result<(), String>, closing: bool) -> State {
+        let members = self.engine.identities();
+        let title = match members.as_slice() {
+            [] => "Выберите проект или процесс".into(),
+            [(pid, _)] if self.sample.is_some() => format!("Тестовый процесс · PID {pid}"),
+            [(pid, _)] => format!("{} · PID {pid}", self.label.as_deref().unwrap_or("Процесс")),
+            _ => format!(
+                "{} · процессов {}",
+                self.label.as_deref().unwrap_or("Группа"),
+                members.len()
+            ),
+        };
         State {
             target: self.engine.target(),
+            pending_count: self.engine.pending_count(),
+            members,
+            title,
             active: self.engine.active(),
-            demo: self.sample.is_some(),
             error: result.err(),
             closing,
         }
@@ -54,18 +80,38 @@ impl Session {
 
     pub fn apply(&mut self, action: Action) -> State {
         use Action::*;
+        let closing = matches!(action, Exit);
         let result = match action {
-            Choose(pid, time) => self
-                .engine
-                .select_checked(pid, time)
-                .map(|()| self.sample = None),
+            Choose(group) => self.choose(group),
+            Clear => self.engine.clear_selection().map(|()| {
+                self.label = None;
+                self.sample = None;
+            }),
+            Game if self.recovering => {
+                Err("Сначала завершите восстановление через «Работу».".into())
+            }
             Work | Exit => self.engine.work(),
             Game => self.engine.game(),
             Toggle if self.engine.active() => self.engine.work(),
             Toggle => self.engine.game(),
             Demo => self.select_demo(),
         };
-        self.snapshot(result, matches!(action, Exit))
+        self.finish_recovery();
+        self.snapshot(result, closing)
+    }
+
+    fn finish_recovery(&mut self) {
+        // Recovering an old journal is never consent to select that project again.
+        if self.recovering && self.engine.clear_selection().is_ok() {
+            self.recovering = false;
+        }
+    }
+
+    fn choose(&mut self, group: Selection) -> Result<(), String> {
+        self.engine.select_group(&group.members)?;
+        self.label = Some(group.label);
+        self.sample = None;
+        Ok(())
     }
 
     fn select_demo(&mut self) -> Result<(), String> {
@@ -81,6 +127,7 @@ impl Session {
             .spawn()
             .map_err(|e| format!("Не удалось запустить тестовый процесс. {e}"))?;
         self.engine.select(child.id())?;
+        self.label = None;
         self.sample = Some(child);
         Ok(())
     }

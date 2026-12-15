@@ -1,8 +1,9 @@
 use crate::{
     session::State,
-    targets::Candidate,
     tray::{self, Tray},
 };
+mod picker;
+pub use picker::choose;
 use windows::{
     Win32::{
         Foundation::{HWND, LPARAM, POINT, WPARAM},
@@ -17,6 +18,7 @@ pub const TOGGLE: usize = 103;
 pub const EXIT: usize = 104;
 pub const DEMO: usize = 105;
 pub const PICK: usize = 106;
+pub const CLEAR: usize = 107;
 struct Popup(HMENU);
 impl Popup {
     fn new() -> Result<Self, String> {
@@ -25,17 +27,27 @@ impl Popup {
     }
     fn add(&self, id: usize, label: &str, flags: MENU_ITEM_FLAGS) -> Result<(), String> {
         let title = HSTRING::from(label.replace('&', "&&"));
-        // SAFETY: AppendMenuW copies this terminated string. No submenu handles are used.
+        // SAFETY: AppendMenuW copies the terminated string. For MF_POPUP the
+        // caller holds the child menu until ownership transfers on success.
         unsafe { AppendMenuW(self.0, flags, id, &title).map_err(|e| e.to_string()) }
     }
     fn blank(&self) -> Result<(), String> {
         self.add(0, "", MF_SEPARATOR)
     }
     fn show(&self, hwnd: HWND) -> Result<usize, String> {
+        self.show_at(hwnd, Self::cursor()?)
+    }
+    fn cursor() -> Result<POINT, String> {
         let mut pt = POINT::default();
-        // SAFETY: hwnd and the popup belong to the calling UI thread.
+        // SAFETY: the output structure lives for the duration of the call.
         unsafe {
             GetCursorPos(&mut pt).map_err(|e| e.to_string())?;
+        }
+        Ok(pt)
+    }
+    fn show_at(&self, hwnd: HWND, pt: POINT) -> Result<usize, String> {
+        // SAFETY: hwnd and the popup belong to the calling UI thread.
+        unsafe {
             let _ = SetForegroundWindow(hwnd);
             let id = TrackPopupMenu(
                 self.0,
@@ -67,12 +79,14 @@ pub fn open(hwnd: HWND, state: &State, tray: &Tray) -> Result<usize, String> {
 
 fn build(state: &State, key: impl Fn(i32) -> &'static str) -> Result<Popup, String> {
     let menu = Popup::new()?;
-    let title = match state.target {
-        Some(pid) if state.demo => format!("Тестовый процесс · PID {pid}"),
-        Some(pid) => format!("ShiftApp · PID {pid}"),
-        None => "ShiftApp · процесс не выбран".into(),
-    };
-    menu.add(0, &title, MF_GRAYED)?;
+    menu.add(0, &state.title, MF_GRAYED)?;
+    if state.active {
+        menu.add(
+            0,
+            &format!("К восстановлению · {}", state.pending_count),
+            MF_GRAYED,
+        )?;
+    }
     if let Some(error) = &state.error {
         menu.add(0, &error.chars().take(100).collect::<String>(), MF_GRAYED)?;
     }
@@ -97,7 +111,10 @@ fn build(state: &State, key: impl Fn(i32) -> &'static str) -> Result<Popup, Stri
         has_target,
     )?;
     menu.blank()?;
-    menu.add(PICK, "Выбрать фоновый процесс…", enabled)?;
+    menu.add(PICK, "Рабочие проекты и нагрузка…", MF_STRING)?;
+    if state.target.is_some() {
+        menu.add(CLEAR, "Сбросить выбор", enabled)?;
+    }
     menu.add(DEMO, "Запустить тестовый процесс", enabled)?;
     menu.blank()?;
     menu.add(
@@ -110,33 +127,6 @@ fn build(state: &State, key: impl Fn(i32) -> &'static str) -> Result<Popup, Stri
         MF_STRING,
     )?;
     Ok(menu)
-}
-
-pub fn choose(hwnd: HWND, targets: &[Candidate]) -> Result<Option<usize>, String> {
-    let menu = Popup::new()?;
-    menu.add(
-        0,
-        if targets.is_empty() {
-            "Подходящих процессов нет"
-        } else {
-            "Какому процессу снизить приоритет в игре?"
-        },
-        MF_GRAYED,
-    )?;
-    for (i, target) in targets.iter().enumerate() {
-        let flags = if target.eligible {
-            MF_STRING
-        } else {
-            MF_GRAYED
-        };
-        menu.add(i + 1, &crate::projects::process_line(target), flags)?;
-    }
-    menu.blank()?;
-    menu.add(targets.len() + 1, "Отмена", MF_STRING)?;
-    Ok(menu
-        .show(hwnd)?
-        .checked_sub(1)
-        .filter(|&i| i < targets.len()))
 }
 
 #[cfg(test)]
@@ -166,8 +156,9 @@ mod tests {
         let game = build(&state, |_| "").unwrap();
         assert!(has(&game, GAME, MF_CHECKED));
         assert!(!has(&game, WORK, MF_CHECKED));
-        assert!(has(&game, PICK, MF_GRAYED));
+        assert!(!has(&game, PICK, MF_GRAYED));
         assert!(has(&game, DEMO, MF_GRAYED));
+        assert!(has(&game, CLEAR, MF_GRAYED));
         assert!(!has(&game, EXIT, MF_GRAYED));
     }
 }

@@ -1,10 +1,16 @@
 //! Project identity is a canonical local directory, never a process or folder name.
 use crate::targets::{self, Candidate};
+mod selection;
+pub use selection::Selection;
 use std::{
     collections::{BTreeMap, HashMap},
+    os::windows::fs::MetadataExt,
     path::{Component, Path, PathBuf, Prefix},
 };
-use windows::{Win32::Storage::FileSystem::GetDriveTypeW, core::HSTRING};
+use windows::{
+    Win32::Storage::FileSystem::{FILE_ATTRIBUTE_REPARSE_POINT, GetDriveTypeW},
+    core::HSTRING,
+};
 
 #[derive(Debug, serde::Serialize)]
 pub struct Project {
@@ -30,6 +36,18 @@ fn on_local_drive(path: &Path) -> bool {
 }
 
 fn canonical(path: &Path) -> Option<PathBuf> {
+    // Reject redirected components before resolving a local path. A junction
+    // can otherwise turn an apparently local lookup into a network request.
+    let mut current = PathBuf::new();
+    for component in path.components() {
+        current.push(component);
+        if matches!(component, Component::Normal(_)) {
+            let meta = current.symlink_metadata().ok()?;
+            if !meta.is_dir() || meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT.0 != 0 {
+                return None;
+            }
+        }
+    }
     let dir = path.canonicalize().ok()?;
     if !on_local_drive(&dir) {
         return None;
@@ -54,10 +72,18 @@ fn project_root(cwd: &Path) -> Option<PathBuf> {
         }
         // A Git worktree uses a .git file. The nearest Git boundary wins over
         // package manifests, including nested packages in a monorepo.
-        if folder.join(".git").try_exists().ok()? {
-            return Some(folder.to_owned());
+        match folder.join(".git").symlink_metadata() {
+            Ok(_) => return Some(folder.to_owned()),
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
+            Err(_) => return None,
         }
-        if workspace.is_none() && folder.join("pnpm-workspace.yaml").is_file() {
+        let manifest = |name: &str| {
+            folder
+                .join(name)
+                .symlink_metadata()
+                .is_ok_and(|meta| meta.is_file())
+        };
+        if workspace.is_none() && manifest("pnpm-workspace.yaml") {
             workspace = Some(folder.to_owned());
         }
         if fallback.is_none()
@@ -69,7 +95,7 @@ fn project_root(cwd: &Path) -> Option<PathBuf> {
                 "composer.json",
             ]
             .iter()
-            .any(|name| folder.join(name).is_file())
+            .any(|name| manifest(name))
         {
             fallback = Some(folder.to_owned());
         }

@@ -99,6 +99,14 @@ impl Engine {
             .collect()
     }
 
+    pub fn clear_selection(&mut self) -> Result<(), String> {
+        if self.active() {
+            return Err("Сначала верните профиль «Работа».".into());
+        }
+        self.selected.clear();
+        Ok(())
+    }
+
     pub fn recover(&mut self) -> Result<(), String> {
         if !self.active() {
             self.pending = journal::load(&self.dir)?;

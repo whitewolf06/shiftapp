@@ -1,6 +1,6 @@
 use crate::{
+    projects::{self, Project},
     session::{Action, Session, State},
-    targets::{self, Candidate},
     window,
 };
 use std::{
@@ -14,7 +14,7 @@ pub enum Command {
 }
 pub enum Reply {
     Updated(State),
-    List(Result<Vec<Candidate>, String>),
+    List(Result<Vec<Project>, String>),
 }
 
 pub struct Worker {
@@ -33,7 +33,22 @@ impl Worker {
                 while let Ok(command) = commands.recv() {
                     let answer = match command {
                         Command::Apply(action) => Reply::Updated(session.apply(action)),
-                        Command::List => Reply::List(targets::list()),
+                        Command::List => {
+                            // Sampling and filesystem latency must never queue ahead of
+                            // a hotkey or restoration on the single profile writer.
+                            let output = results.clone();
+                            match thread::Builder::new()
+                                .name("inventory".into())
+                                .spawn(move || {
+                                    let reply = Reply::List(projects::snapshot());
+                                    if output.send(reply).is_ok() {
+                                        window::wake(address);
+                                    }
+                                }) {
+                                Ok(_) => continue,
+                                Err(e) => Reply::List(Err(e.to_string())),
+                            }
+                        }
                     };
                     let finished = matches!(&answer,Reply::Updated(state) if state.closing);
                     if results.send(answer).is_err() || !window::wake(address) || finished {
