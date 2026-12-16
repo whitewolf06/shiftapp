@@ -39,7 +39,7 @@ watch(opened, async focus => {
     <div class="row context">
       <LockKeyhole v-if="game" :size="16" /><Info v-else :size="16" />
       {{ game ? 'Чтобы изменить группу, вернись в рабочий режим.'
-        : 'В игровом режиме ShiftApp снизит приоритет только отмеченных процессов.' }}
+        : 'В режиме «Производительность» ShiftApp снизит приоритет только отмеченных процессов.' }}
     </div>
     <div class="row spread toolbar">
       <WlInput v-model="query" placeholder="Поиск по проекту, PID или порту" aria-label="Поиск по проектам" clearable>

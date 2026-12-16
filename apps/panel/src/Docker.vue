@@ -155,7 +155,7 @@ function apply() {
           {{ title }}
           <component :is="sort !== key ? ArrowUpDown : ascending ? ArrowUp : ArrowDown" :size="13" />
         </button>
-        <span>Лимит CPU</span><span>В игровом режиме</span>
+        <span>Лимит CPU</span><span>Ограничение</span>
       </div>
       <p v-if="loading" class="empty" role="status">
         Получаем список контейнеров…
@@ -224,12 +224,12 @@ function apply() {
     <p v-if="!game && changed && draft.length" class="note muted" role="status">
       <span v-if="draft.length > pauses">С лимитом CPU · {{ draft.length - pauses }}. </span>
       <span v-if="pauses">На паузу · {{ pauses }}. Эти сервисы перестанут отвечать. </span>
-      Изменения вступят в силу при переходе в «Игру».
+      Изменения вступят в силу при переходе в «Производительность».
     </p>
     <p v-else class="muted note">
       100% CPU — один логический процессор. В таблице виден текущий лимит Docker.
       {{ game ? 'Чтобы изменить выбор, вернись в «Работу».'
-        : 'ShiftApp снижает лимит только на время игры. На паузе сервис не отвечает.' }}
+        : 'ShiftApp снижает лимит только до возврата в «Работу». На паузе сервис не отвечает.' }}
     </p>
     <footer class="row spread">
       <span>{{ game ? 'К восстановлению' : 'Выбрано' }} · {{ game ? current.docker.pending : draft.length }}

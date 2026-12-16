@@ -8,7 +8,7 @@ export async function checkDiagnostics(page, button, capture) {
     await page.getByTestId(mode).click()
     await visit()
   }
-  const automatic = page.getByRole('switch', { name: 'Записывать при переходе в «Игру»' })
+  const automatic = page.getByRole('switch', { name: 'Записывать при переходе в «Производительность»' })
   await visit()
   await expect(button('Начать запись')).toBeEnabled()
   await expect(automatic).not.toBeChecked()

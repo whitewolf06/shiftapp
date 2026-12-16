@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { Activity, BriefcaseBusiness, Clock3, Container, Copy, Folders, Gamepad2, Keyboard, LayoutDashboard, Minus,
-  Moon, PanelBottomOpen, Square, SquarePen, Sun, X } from '@lucide/vue'
+import { Activity, BriefcaseBusiness, Clock3, Container, Copy, Folders, Keyboard, LayoutDashboard, Minus,
+  Moon, PanelBottomOpen, Square, SquarePen, Sun, X, Zap } from '@lucide/vue'
 import { WlDialog } from 'legato-ui'
 import { nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import Brand from './Brand.vue'
@@ -19,7 +19,7 @@ const items = [
   { key: 'docker', icon: Container },
   { key: 'diagnostics', icon: Activity },
 ] as const
-const shortcuts = [['Работа', 'F9', 1], ['Сменить режим', 'F10', 0], ['Игра', 'F11', 2]] as const
+const shortcuts = [['Работа', 'F9', 1], ['Сменить режим', 'F10', 0], ['Производительность', 'F11', 2]] as const
 const maximized = ref(false)
 const help = ref(false)
 
@@ -74,9 +74,9 @@ onUnmounted(() => {
       </nav>
       <section class="saved">
         <div class="row spread">
-          <h3>Игровая группа</h3>
+          <h3>Ограничения</h3>
           <button
-            class="icon" aria-label="Состав игровой группы" title="Состав игровой группы"
+            class="icon" aria-label="Изменить выбор" title="Изменить выбор"
             @click="navigate('projects')"
           >
             <SquarePen :size="15" />
@@ -100,8 +100,8 @@ onUnmounted(() => {
           <PanelBottomOpen :size="18" /><span>В трей</span>
         </button>
         <div class="row state">
-          <component :is="game ? Gamepad2 : BriefcaseBusiness" :size="17" />
-          <span>{{ !current ? 'Подключение…' : game ? 'Игровой режим' : 'Рабочий режим' }}</span><i />
+          <component :is="game ? Zap : BriefcaseBusiness" :size="17" />
+          <span>{{ !current ? 'Подключение…' : game ? 'Производительность' : 'Работа' }}</span><i />
         </div>
       </div>
     </aside>

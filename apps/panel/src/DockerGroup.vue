@@ -84,7 +84,7 @@ watch([query, draft, disabled], () => {
       </WlButton>
       <WlButton
         variant="ghost" class="bulk" data-testid="group-pause" :disabled="disabled"
-        title="Отметить работающие контейнеры для паузы при переходе в игру" @click="stage('pause')"
+        title="Отметить работающие контейнеры для паузы при включении режима «Производительность»" @click="stage('pause')"
       >
         <template #icon>
           <Pause :size="15" />
@@ -132,7 +132,7 @@ watch([query, draft, disabled], () => {
         </p>
       </div>
       <p class="muted">
-        Разделим CPU поровну с учётом действующих лимитов. Доли фиксированы на время игры.
+        Разделим CPU поровну с учётом действующих лимитов. Доли фиксированы до возврата в «Работу».
         <span v-if="draft.some(d => d.mode === 'pause' && active.some(c => c.id === d.id))">Отметки паузы в группе снимем.</span>
         <span v-if="filtered"> За пределами поиска выбор сохранится.</span>
       </p>

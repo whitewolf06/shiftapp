@@ -118,7 +118,7 @@ impl Tray {
         let title = if pending {
             "Обработка…"
         } else if state.active {
-            "Игра"
+            "Производительность"
         } else {
             "Работа"
         };

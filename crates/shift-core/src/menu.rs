@@ -135,7 +135,7 @@ fn build(
     menu.add(WORK, &format!("Работа\t{}", key(tray::WORK)), other)?;
     menu.add(
         GAME,
-        &format!("Игра\t{}", key(tray::GAME)),
+        &format!("Производительность\t{}", key(tray::GAME)),
         current | has_target,
     )?;
     menu.add(
@@ -145,7 +145,7 @@ fn build(
     )?;
     menu.blank()?;
     menu.add(DASHBOARD, "Открыть ShiftApp", MF_STRING)?;
-    menu.add(PROJECTS, "Игровая группа…", MF_STRING)?;
+    menu.add(PROJECTS, "Ограничения…", MF_STRING)?;
     menu.add(DOCKER, "Контейнеры Docker…", MF_STRING)?;
     menu.add(PICK, "Системный список проектов…", MF_STRING)?;
     menu.add(REVIEW, "Проверить забытые серверы…", MF_STRING)?;

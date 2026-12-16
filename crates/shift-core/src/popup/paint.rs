@@ -118,10 +118,10 @@ impl Frame<'_> {
         icon(c, Glyph::More, [284., 30.], self.ink(Item::More, p.muted));
         icon(c, Glyph::Close, [318., 30.], p.muted);
         c.panel([19., 63., 314., 50.], 11., line, p.bg);
-        self.button(c, Item::Work, [23., 68., 151., 40.]);
-        self.button(c, Item::Game, [178., 68., 151., 40.]);
-        icon(c, Glyph::Case, [72., 88.], self.segment(Item::Work));
-        icon(c, Glyph::Pad, [233., 88.], self.segment(Item::Game));
+        self.button(c, Item::Work, [23., 68., 99., 40.]);
+        self.button(c, Item::Game, [126., 68., 203., 40.]);
+        icon(c, Glyph::Case, [43., 88.], self.segment(Item::Work));
+        icon(c, Glyph::Bolt, [145., 88.], self.segment(Item::Game));
         c.rect(
             [22., 130., 6., 6.],
             3.,
@@ -168,8 +168,13 @@ impl Frame<'_> {
         let p = self.palette;
         let v = self.view;
         t.label("ShiftApp", [53, 255, 32], p.text, Title)?;
-        t.label("Работа", [89, 166, 88], self.segment(Item::Work), Numeric)?;
-        t.label("Игра", [250, 319, 88], self.segment(Item::Game), Numeric)?;
+        t.label("Работа", [57, 119, 88], self.segment(Item::Work), Numeric)?;
+        t.label(
+            "Производительность",
+            [160, 325, 88],
+            self.segment(Item::Game),
+            Numeric,
+        )?;
         let message = if v.opening && !v.busy {
             "Открываем ShiftApp…"
         } else {
@@ -188,7 +193,7 @@ impl Frame<'_> {
             Body,
         )?;
         t.label(
-            "Игровая группа",
+            "Ограничения",
             [51, 237, 271],
             self.ink(Item::Group, p.text),
             Body,
