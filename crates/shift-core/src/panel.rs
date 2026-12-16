@@ -147,6 +147,7 @@ impl App {
             "pending_count":s.pending_count,"title":s.title,"error":s.error,
             "light":self.popup.as_ref().is_some_and(Popup::light),"keys":self.tray.keys,
             "cpu":cpu,"ram":ram,"total_ram":conn.meters.total_ram(),
+            "diagnostics":self.diagnostics.status(),
             "page":conn.page,"navigation":conn.navigation
         })
     }
@@ -198,6 +199,22 @@ impl App {
             return;
         }
         let action = match request {
+            Request::Record
+            | Request::StopRecord
+            | Request::AutoEnable
+            | Request::AutoDisable
+            | Request::LogFolder => {
+                let result = match request {
+                    Request::Record => self.command(menu::RECORD),
+                    Request::StopRecord => self.command(menu::STOP_RECORD),
+                    Request::AutoEnable => self.diagnostics.set_auto(true),
+                    Request::AutoDisable => self.diagnostics.set_auto(false),
+                    Request::LogFolder => self.diagnostics.folder(),
+                    _ => unreachable!(),
+                };
+                answer.send(result.map(|_| self.ui_state()));
+                return;
+            }
             Request::Choose { .. } => match selection {
                 Some(group) => Action::Choose(group),
                 None => Action::Clear,

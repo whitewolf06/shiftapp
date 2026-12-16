@@ -77,11 +77,35 @@ fn main() {
     let selection = request(4, json!({"kind":"choose","members":[id]}));
     assert!(selection["data"]["members"] == json!([id]) && selection["data"]["active"] == false);
     checkpoint(&dir, "selected");
+    let diagnostic = request(10, json!({"kind":"status"}));
+    assert_eq!(diagnostic["data"]["diagnostics"]["recording"], false);
+    assert_eq!(diagnostic["data"]["diagnostics"]["auto"], false);
+    assert_eq!(request(11, json!({"kind":"autoenable"}))["data"]["diagnostics"]["auto"], true);
     let game = request(5, json!({"kind":"game"}));
+    assert_eq!(game["data"]["diagnostics"]["automatic"], true);
+    let mut sampled = false;
+    for i in 0..100 {
+        let state = request(100+i, json!({"kind":"status"}));
+        let d = &state["data"]["diagnostics"];
+        assert!(d["error"].is_null(), "{d}");
+        if d["latest"]["group_cpu_pct"].is_number() {
+            assert_eq!(d["latest"]["group_alive"],1);
+            assert!(d["latest"]["ram_available_mib"].is_number());
+            assert!(d["bytes"].as_u64().unwrap()>0);
+            sampled = true;
+            break;
+        }
+        thread::sleep(Duration::from_millis(100));
+    }
+    assert!(sampled);
     assert!(game["data"]["active"] == true && game["data"]["pending_count"] == 1);
     assert!(request(6, json!({"kind":"choose","members":[]}))["error"].is_string());
     checkpoint(&dir, "game");
     let work = request(7, json!({"kind":"work"}));
+    assert_eq!(work["data"]["diagnostics"]["recording"],false);
+    assert_eq!(request(12,json!({"kind":"autodisable"}))["data"]["diagnostics"]["auto"],false);
+    assert_eq!(request(13,json!({"kind":"record"}))["data"]["diagnostics"]["recording"],true);
+    assert_eq!(request(14,json!({"kind":"stoprecord"}))["data"]["diagnostics"]["recording"],false);
     assert!(work["data"]["active"] == false && work["data"]["members"] == json!([id]));
     let clear = request(8, json!({"kind":"choose","members":[]}));
     assert!(clear["data"]["members"] == json!([]) && clear["data"]["pending_count"] == 0);

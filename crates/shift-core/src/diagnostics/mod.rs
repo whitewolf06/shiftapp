@@ -1,0 +1,185 @@
+//! One writer for diagnostics. Idle means a blocking receive, no timer or GPU handle.
+mod gpu;
+mod recorder;
+mod sensors;
+mod storage;
+mod temperature;
+
+use crate::session::State;
+use serde::Serialize;
+use std::{
+    fs,
+    path::{Path, PathBuf},
+    sync::{
+        Arc, Mutex,
+        mpsc::{self, Sender},
+    },
+    thread::{self, JoinHandle},
+};
+
+#[derive(Default, Clone, Serialize)]
+pub(crate) struct Status {
+    pub recording: bool,
+    pub automatic: bool,
+    pub auto: bool,
+    #[serde(flatten)]
+    usage: storage::Usage,
+    limit: u64,
+    samples: u64,
+    latest: Option<recorder::Sample>,
+    pub error: Option<String>,
+    #[serde(skip)]
+    generation: u64,
+}
+
+#[derive(Clone)]
+struct Context {
+    game: bool,
+    members: Vec<(u32, u64)>,
+}
+impl From<&State> for Context {
+    fn from(s: &State) -> Self {
+        Self {
+            game: s.active,
+            members: s.members.clone(),
+        }
+    }
+}
+
+enum Message {
+    Start(u64, Context),
+    Context(Context),
+    Stop(u64),
+}
+
+type Shared = Arc<Mutex<Status>>;
+pub struct Diagnostics {
+    path: PathBuf,
+    status: Shared,
+    tx: Option<Sender<Message>>,
+    worker: Option<JoinHandle<()>>,
+}
+
+impl Diagnostics {
+    pub fn new(root: &Path) -> Self {
+        let path = root.join("diagnostics");
+        let status = Arc::new(Mutex::new(Status {
+            auto: root.join("diagnostics-auto").is_file(),
+            limit: storage::LIMIT,
+            ..Status::default()
+        }));
+        let (tx, rx) = mpsc::channel();
+        let shared = status.clone();
+        let dir = path.clone();
+        let worker = thread::Builder::new()
+            .name("diagnostics".into())
+            .spawn(move || recorder::listen(dir, rx, shared))
+            .ok();
+        if worker.is_none() {
+            status.lock().unwrap().error = Some("Не удалось запустить диагностику.".into());
+        }
+        Self {
+            path,
+            status,
+            tx: Some(tx),
+            worker,
+        }
+    }
+
+    pub fn status(&self) -> Status {
+        self.status.lock().unwrap().clone()
+    }
+
+    fn send(&self, message: Message) {
+        if self.tx.as_ref().unwrap().send(message).is_err() {
+            let mut s = self.status.lock().unwrap();
+            s.recording = false;
+            s.automatic = false;
+            s.error = Some("Диагностика недоступна. Перезапусти ShiftApp.".into());
+        }
+    }
+
+    pub fn start(&self, state: &State, automatic: bool) {
+        let mut s = self.status.lock().unwrap();
+        if s.recording {
+            return;
+        }
+        s.recording = true;
+        s.automatic = automatic;
+        s.generation += 1;
+        s.error = None;
+        s.latest = None;
+        s.samples = 0;
+        let id = s.generation;
+        drop(s);
+        self.send(Message::Start(id, state.into()));
+    }
+
+    pub fn stop(&self) {
+        let mut s = self.status.lock().unwrap();
+        if !s.recording {
+            return;
+        }
+        s.recording = false;
+        s.automatic = false;
+        s.latest = None;
+        let id = s.generation;
+        drop(s);
+        self.send(Message::Stop(id));
+    }
+
+    pub fn profile(&self, before: &State, after: &State) {
+        let s = self.status();
+        if after.closing || (s.automatic && !after.active) {
+            self.stop();
+        } else if s.recording {
+            self.send(Message::Context(after.into()));
+        } else if !before.active && after.active && after.error.is_none() && s.auto {
+            self.start(after, true);
+        }
+    }
+
+    pub fn set_auto(&self, on: bool) -> Result<(), String> {
+        let flag = self.path.with_file_name("diagnostics-auto");
+        let result = if on {
+            fs::File::create_new(&flag).map(drop)
+        } else {
+            fs::remove_file(&flag)
+        };
+        if let Err(e) = result
+            && (on && !flag.is_file() || !on && e.kind() != std::io::ErrorKind::NotFound)
+        {
+            return Err(format!("Не удалось сохранить настройку записи. {e}"));
+        }
+        self.status.lock().unwrap().auto = on;
+        Ok(())
+    }
+
+    pub fn folder(&self) -> Result<(), String> {
+        use windows::{
+            Win32::UI::{Shell::ShellExecuteW, WindowsAndMessaging::SW_SHOWNORMAL},
+            core::{HSTRING, w},
+        };
+        storage::ensure_dir(&self.path).map_err(|e| format!("Не удалось создать папку. {e}"))?;
+        let dir = HSTRING::from(self.path.as_os_str());
+        // SAFETY: the fixed verb and the application-owned directory live through
+        // ShellExecuteW. No command line, arguments or paths arrive from the panel.
+        let result = unsafe { ShellExecuteW(None, w!("open"), &dir, None, None, SW_SHOWNORMAL) };
+        if result.0 as isize <= 32 {
+            return Err("Не удалось открыть папку диагностики.".into());
+        }
+        Ok(())
+    }
+}
+
+impl Drop for Diagnostics {
+    fn drop(&mut self) {
+        self.tx.take();
+        if let Some(worker) = self.worker.take() {
+            let _ = worker.join();
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

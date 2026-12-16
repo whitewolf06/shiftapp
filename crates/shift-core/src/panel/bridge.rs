@@ -31,6 +31,11 @@ pub enum Request {
     Game,
     Review,
     Theme,
+    Record,
+    StopRecord,
+    AutoEnable,
+    AutoDisable,
+    LogFolder,
 }
 
 #[derive(Deserialize)]

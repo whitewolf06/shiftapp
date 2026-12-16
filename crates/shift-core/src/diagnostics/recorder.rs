@@ -1,0 +1,190 @@
+use super::{
+    Context, Message, Shared,
+    gpu::{Gpu, GpuReading},
+    sensors::{Reading, Sensors},
+    storage::{self, Log},
+    temperature,
+};
+use std::{
+    io,
+    path::{Path, PathBuf},
+    sync::mpsc::{Receiver, RecvTimeoutError},
+    time::{Duration, Instant},
+};
+use windows::Win32::System::SystemInformation::GetSystemTime;
+
+#[derive(Clone, Default, serde::Serialize)]
+pub(super) struct Sample {
+    #[serde(flatten)]
+    system: Reading,
+    #[serde(flatten)]
+    gpu: GpuReading,
+    cpu_temp_c: Option<f32>,
+}
+
+impl Sample {
+    fn csv(&self, elapsed: u128, game: bool) -> io::Result<(String, String)> {
+        // SAFETY: the function returns the current UTC time by value.
+        let t = unsafe { GetSystemTime() };
+        let mut row = format!(
+            "{:04}-{:02}-{:02}T{:02}:{:02}:{:02}.{:03}Z,{elapsed},{}",
+            t.wYear,
+            t.wMonth,
+            t.wDay,
+            t.wHour,
+            t.wMinute,
+            t.wSecond,
+            t.wMilliseconds,
+            u8::from(game)
+        );
+        let mut header = String::from("shiftapp_utc,elapsed_ms,game");
+        let values = serde_json::to_value(self)?;
+        for (name, v) in values.as_object().unwrap() {
+            header.push(',');
+            header.push_str(name);
+            row.push(',');
+            match v {
+                serde_json::Value::Null => {}
+                serde_json::Value::Number(n) => row.push_str(&n.to_string()),
+                serde_json::Value::String(s)
+                    if !s.contains([',', '"', '\n', '\r'])
+                        && s.starts_with(|c: char| c.is_ascii_alphanumeric()) =>
+                {
+                    row.push_str(s)
+                }
+                _ => {}
+            }
+        }
+        header.push('\n');
+        row.push('\n');
+        Ok((header, row))
+    }
+}
+
+struct Capture {
+    id: u64,
+    context: Context,
+    start: Instant,
+    next: Instant,
+    gpu: Gpu,
+    sensors: Sensors,
+    log: Log,
+}
+
+impl Capture {
+    fn begin(dir: &Path, id: u64, context: Context) -> io::Result<Self> {
+        let start = Instant::now();
+        let log = Log::new(dir)?;
+        Ok(Self {
+            id,
+            context,
+            start,
+            next: start,
+            gpu: Gpu::new(),
+            sensors: Sensors::new(),
+            log,
+        })
+    }
+
+    fn write(&mut self, shared: &Shared) -> io::Result<()> {
+        let now = Instant::now();
+        let sample = Sample {
+            system: self.sensors.sample(&self.context.members),
+            gpu: self.gpu.sample(),
+            cpu_temp_c: temperature::cpu_temp_c(),
+        };
+        let (header, row) = sample.csv(
+            now.duration_since(self.start).as_millis(),
+            self.context.game,
+        )?;
+        let usage = self.log.append(&header, &row)?;
+        let mut s = shared.lock().unwrap();
+        s.usage = usage;
+        if s.generation == self.id {
+            s.samples += 1;
+            if s.recording {
+                s.latest = Some(sample);
+            }
+        }
+        self.next = now + Duration::from_secs(1);
+        Ok(())
+    }
+}
+
+fn failed(dir: &Path, shared: &Shared, id: u64, error: io::Error) {
+    let usage = storage::usage(dir);
+    let mut s = shared.lock().unwrap();
+    if let Ok(usage) = usage {
+        s.usage = usage;
+    }
+    if s.generation == id {
+        s.recording = false;
+        s.automatic = false;
+        s.latest = None;
+        s.error = Some(format!("Не удалось записать диагностику. {error}"));
+    }
+}
+
+pub(super) fn listen(dir: PathBuf, rx: Receiver<Message>, shared: Shared) {
+    match storage::usage(&dir) {
+        Ok(usage) => shared.lock().unwrap().usage = usage,
+        Err(e) => failed(&dir, &shared, 0, e),
+    }
+    let mut active: Option<Capture> = None;
+    loop {
+        let request = match active.as_mut() {
+            None => rx.recv().ok(),
+            Some(capture) => {
+                let left = capture.next.saturating_duration_since(Instant::now());
+                match rx.recv_timeout(left) {
+                    Ok(msg) => Some(msg),
+                    Err(RecvTimeoutError::Disconnected) => None,
+                    Err(RecvTimeoutError::Timeout) => {
+                        if let Err(e) = capture.write(&shared) {
+                            let id = capture.id;
+                            active = None;
+                            failed(&dir, &shared, id, e);
+                        }
+                        continue;
+                    }
+                }
+            }
+        };
+        match request {
+            Some(Message::Start(id, ctx)) => match Capture::begin(&dir, id, ctx) {
+                Ok(capture) => active = Some(capture),
+                Err(e) => failed(&dir, &shared, id, e),
+            },
+            Some(Message::Context(ctx)) => {
+                if let Some(c) = &mut active {
+                    c.context = ctx;
+                }
+            }
+            Some(Message::Stop(id)) => {
+                if let Some(mut c) = active.take()
+                    && let Err(e) = c.log.flush()
+                {
+                    failed(&dir, &shared, id, e)
+                }
+            }
+            None => {
+                if let Some(mut c) = active {
+                    let _ = c.log.flush();
+                }
+                break;
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn csv_matches_the_header_even_without_sensors() {
+    let mut sample = Sample::default();
+    sample.system.foreground_exe = Some("=BAD,cell".into());
+    let (header, row) = sample.csv(137, true).unwrap();
+    assert!(header.contains("gpu_temp_c"));
+    assert!(row.contains("Z,137,1,"));
+    assert_eq!(header.split(',').count(), row.split(',').count());
+    assert!(!row.contains("BAD"));
+}

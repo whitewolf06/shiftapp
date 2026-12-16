@@ -25,6 +25,9 @@ pub const REVIEW: usize = 108;
 pub const THEME: usize = 109;
 pub const DASHBOARD: usize = 110;
 pub const PROJECTS: usize = 111;
+pub const DIAGNOSTICS: usize = 112;
+pub const RECORD: usize = 113;
+pub const STOP_RECORD: usize = 114;
 struct Popup(HMENU);
 impl Popup {
     fn new() -> Result<Self, String> {
@@ -85,14 +88,21 @@ impl Drop for Popup {
     }
 }
 
-pub fn open(hwnd: HWND, state: &State, tray: &Tray, light: Option<bool>) -> Result<usize, String> {
-    build(state, |id| tray.key(id), light)?.show(hwnd)
+pub fn open(
+    hwnd: HWND,
+    state: &State,
+    tray: &Tray,
+    light: Option<bool>,
+    recording: bool,
+) -> Result<usize, String> {
+    build(state, |id| tray.key(id), light, recording)?.show(hwnd)
 }
 
 fn build(
     state: &State,
     key: impl Fn(i32) -> &'static str,
     light: Option<bool>,
+    recording: bool,
 ) -> Result<Popup, String> {
     let menu = Popup::new()?;
     menu.add(0, &state.title, MF_GRAYED)?;
@@ -134,6 +144,12 @@ fn build(
     menu.add(PROJECTS, "Игровая группа…", MF_STRING)?;
     menu.add(PICK, "Системный список проектов…", MF_STRING)?;
     menu.add(REVIEW, "Проверить забытые серверы…", MF_STRING)?;
+    menu.add(DIAGNOSTICS, "Диагностика…", MF_STRING)?;
+    if recording {
+        menu.add(STOP_RECORD, "Остановить запись диагностики", MF_STRING)?;
+    } else {
+        menu.add(RECORD, "Начать запись диагностики", MF_STRING)?;
+    }
     if state.target.is_some() {
         menu.add(CLEAR, "Сбросить выбор", enabled)?;
     }
@@ -172,18 +188,20 @@ mod tests {
     #[test]
     fn native_menu_follows_selected_target_and_profile() {
         let mut state = State::default();
-        let empty = build(&state, |_| "", None).unwrap();
+        let empty = build(&state, |_| "", None, false).unwrap();
+        assert!(!has(&empty, RECORD, MF_GRAYED));
         assert!(has(&empty, WORK, MF_CHECKED));
         assert!(has(&empty, GAME, MF_GRAYED));
         assert!(has(&empty, TOGGLE, MF_GRAYED));
         assert!(!has(&empty, DEMO, MF_GRAYED));
         state.target = Some(1234);
-        let work = build(&state, |_| "", Some(false)).unwrap();
+        let work = build(&state, |_| "", Some(false), false).unwrap();
         assert!(!has(&work, THEME, MF_CHECKED));
         assert!(!has(&work, GAME, MF_GRAYED));
         assert!(!has(&work, PICK, MF_GRAYED));
         state.active = true;
-        let game = build(&state, |_| "", Some(true)).unwrap();
+        let game = build(&state, |_| "", Some(true), true).unwrap();
+        assert!(!has(&game, STOP_RECORD, MF_GRAYED));
         assert!(has(&game, THEME, MF_CHECKED));
         assert!(has(&game, GAME, MF_CHECKED));
         assert!(!has(&game, WORK, MF_CHECKED));

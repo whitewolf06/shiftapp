@@ -2,6 +2,7 @@
 [CmdletBinding()]
 param(
     [switch]$WithShift,
+    [switch]$Recording,
     [string]$Exe = 'target\release\shift-core.exe',
     [ValidateRange(1, 2147483647)][int]$Seconds = 300,
     [ValidateRange(0, 2147483)][int]$Warmup = 10,
@@ -165,6 +166,7 @@ $report = [ordered]@{
     ticks_per_second = [TimeSpan]::TicksPerSecond
     test_dir = $state
     panel_started = $false
+    recording = $Recording.IsPresent
 }
 $core = $null
 $ready = $null
@@ -189,6 +191,12 @@ try {
     if ($ready.keys.Count -ne 3 -or $ready.keys -contains $false) {
         throw 'Unable to register all three hotkeys. Close other ShiftApp instances before measuring.'
     }
+    if ($Recording) {
+        $window = Get-CoreWindow $core $ready
+        if (![ShiftIdle.Native]::PostMessage($window, 0x0111, [IntPtr]113, [IntPtr]::Zero)) {
+            throw 'Could not start diagnostics on the isolated test instance.'
+        }
+    }
     if ($core.WaitForExit($Warmup * 1000)) { throw 'Core exited during warmup.' }
     Measure-CoreIdle $core $report $csv
     if ([IO.Directory]::GetFiles($state, 'reply-*.json').Length) {
@@ -201,6 +209,21 @@ try {
         try { Close-TestCore $core $ready }
         catch { $problems += $_.Exception.Message }
         finally { $core.Dispose() }
+    }
+    $logs = Join-Path $state 'diagnostics'
+    if ($Recording) {
+        $files = @(Get-ChildItem -LiteralPath $logs -File -Filter 'shiftapp-*.csv' -ErrorAction SilentlyContinue)
+        if (!$files.Count) { $problems += 'No diagnostic log written.' }
+        else {
+            $report.log_bytes = ($files | Measure-Object Length -Sum).Sum
+            $report.log_rows = 0
+            foreach ($file in $files) {
+                $report.log_rows += [Math]::Max(0, ([IO.File]::ReadLines($file.FullName) | Measure-Object).Count - 1)
+            }
+            if (!$report.log_rows) { $problems += 'Empty diagnostic log.' }
+        }
+    } elseif (Test-Path -LiteralPath $logs) {
+        $problems += 'Unexpected diagnostic directory while idle.'
     }
     $report.success = $problems.Count -eq 0 -and $report.Contains('elapsed_seconds')
     $report.errors = $problems

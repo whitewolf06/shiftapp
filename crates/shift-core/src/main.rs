@@ -2,6 +2,7 @@
 mod approval;
 mod commands;
 mod config;
+mod diagnostics;
 mod forgotten;
 mod icons;
 mod menu;
@@ -75,6 +76,7 @@ struct App {
     tray: Tray,
     popup: Option<Popup>,
     panel: panel::Panel,
+    diagnostics: diagnostics::Diagnostics,
     worker: Worker,
     state: State,
     sequence: u64,
@@ -97,6 +99,7 @@ fn run(config: Config) -> Result<(), String> {
     let popup = Popup::create(window.0, &config);
     let mut app = App {
         panel: panel::Panel::default(),
+        diagnostics: diagnostics::Diagnostics::new(&config.dir),
         popup,
         config,
         hwnd: window.0,
@@ -126,6 +129,7 @@ impl App {
                     "hwnd":self.hwnd.0 as isize,
                     "popup_hwnd":self.popup.as_ref().map(|p|p.hwnd.0 as isize),
                     "mode":if self.state.active {"game"}else{"work"},
+                    "diagnostics":self.diagnostics.status(),
                     "target_pid":self.state.target,
                     "targets":self.state.members.iter().map(|m|m.0).collect::<Vec<_>>(),
                     "pending_count":self.state.pending_count,
@@ -168,6 +172,7 @@ impl App {
                 self.pending -= 1;
                 match reply {
                     Reply::Updated(state) => {
+                        self.diagnostics.profile(&self.state, &state);
                         self.state = state;
                         self.ui_complete();
                         self.sequence += 1;
@@ -230,7 +235,13 @@ impl App {
                     .as_mut()
                     .is_some_and(|panel| panel.toggle(&self.state, self.tray.anchor(msg.wParam)));
                 if !opened {
-                    self.command(menu::open(self.hwnd, &self.state, &self.tray, None)?)?;
+                    self.command(menu::open(
+                        self.hwnd,
+                        &self.state,
+                        &self.tray,
+                        None,
+                        self.diagnostics.status().recording,
+                    )?)?;
                 }
             }
             _ => {}

@@ -16,6 +16,8 @@
 | Выбор и смена режима через канал панели | `./scripts/smoke-panel.ps1` | Корень | После сборки ядра, нужен Node.js |
 | Открытие, нагрузка и закрытие панели | `./scripts/measure-panel.ps1` | Корень | После сборки обеих программ |
 | Пять минут в фоне | `./scripts/measure-idle.ps1` | Корень | После сборки |
+| Ядро с записью диагностики | `./scripts/measure-idle.ps1 -Recording -Seconds 60` | Корень | После сборки, отдельная папка и тестовое окно |
+| Показания NVIDIA | `cargo test -p shift-core --locked diagnostics::gpu::tests::probe_nvidia -- --ignored --nocapture` | Корень | При наличии NVML и датчика температуры |
 | Код и типы панели | `pnpm lint`, `pnpm typecheck` | `apps/panel` | После `pnpm install --frozen-lockfile` |
 | Компоненты и сценарии панели | `pnpm test:unit`, `pnpm build`, `pnpm test:e2e` | `apps/panel` | Vitest и Chromium для Playwright |
 | Проверка оболочки панели | `cargo fmt --all -- --check`, `cargo clippy --release --locked -- -D warnings` | `apps/panel/src-tauri` | После сборки фронтенда |

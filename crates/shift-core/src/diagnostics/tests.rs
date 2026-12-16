@@ -1,0 +1,103 @@
+use super::*;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+struct Folder(PathBuf);
+impl Folder {
+    fn new() -> Self {
+        let path = std::env::temp_dir().join(format!(
+            "shift-diag-{}-{}",
+            std::process::id(),
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        fs::create_dir(&path).unwrap();
+        Self(path)
+    }
+}
+impl Drop for Folder {
+    fn drop(&mut self) {
+        fs::remove_dir_all(&self.0).unwrap();
+    }
+}
+fn wait(diag: &Diagnostics, condition: impl Fn(&Status) -> bool) {
+    let t = Instant::now();
+    while !condition(&diag.status()) {
+        assert!(
+            t.elapsed() < Duration::from_secs(15),
+            "timeout {:?}",
+            diag.status().error
+        );
+        thread::sleep(Duration::from_millis(30));
+    }
+}
+
+#[test]
+fn manual_spans_modes_auto_only_on_successful_edges_and_never_restarts_after_stop() {
+    let folder = Folder::new();
+    let work = State::default();
+    let game = State {
+        active: true,
+        ..State::default()
+    };
+    {
+        let d = Diagnostics::new(&folder.0);
+        d.profile(&work, &game);
+        assert!(!d.status().recording);
+        assert!(!d.path.exists());
+        d.set_auto(true).unwrap();
+        d.start(&work, false);
+        d.profile(&work, &game);
+        d.profile(&game, &work);
+        assert!(d.status().recording && !d.status().automatic);
+        wait(&d, |s| s.samples >= 2);
+        let status = d.status();
+        assert!(status.latest.is_some() && status.usage.bytes > 0);
+        d.stop();
+    }
+    let dir = folder.0.join("diagnostics");
+    let path = fs::read_dir(&dir).unwrap().next().unwrap().unwrap().path();
+    let data = fs::read_to_string(path).unwrap();
+    assert!(data.lines().count() >= 3);
+    assert!(data.contains("wsl_cpu_pct"));
+    let d = Diagnostics::new(&folder.0);
+    assert!(d.status().auto);
+    d.profile(
+        &work,
+        &State {
+            active: true,
+            error: Some("test".into()),
+            ..Default::default()
+        },
+    );
+    assert!(!d.status().recording);
+    d.profile(&work, &game);
+    assert!(d.status().automatic);
+    d.stop();
+    d.profile(&game, &game);
+    assert!(!d.status().recording);
+    d.profile(&game, &work);
+    d.profile(&work, &game);
+    assert!(d.status().automatic);
+    d.profile(&game, &work);
+    assert!(!d.status().recording);
+    d.set_auto(false).unwrap();
+    drop(d);
+    assert!(!Diagnostics::new(&folder.0).status().auto);
+}
+
+#[test]
+fn failed_session_reports_error_and_allows_retry() {
+    let folder = Folder::new();
+    let dir = folder.0.join("diagnostics");
+    fs::write(&dir, "reserved").unwrap();
+    let d = Diagnostics::new(&folder.0);
+    d.start(&State::default(), false);
+    wait(&d, |s| s.error.is_some() && !s.recording);
+    assert_eq!(fs::read_to_string(&dir).unwrap(), "reserved");
+    fs::remove_file(dir).unwrap();
+    d.start(&State::default(), false);
+    wait(&d, |s| s.samples > 0);
+    assert!(d.status().error.is_none());
+}

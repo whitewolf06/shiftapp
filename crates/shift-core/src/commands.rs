@@ -8,11 +8,19 @@ use crate::{
 impl App {
     pub(super) fn command(&mut self, id: usize) -> Result<(), String> {
         let action = match id {
-            menu::DASHBOARD | menu::PROJECTS => {
-                let page = if id == menu::PROJECTS {
-                    "projects"
+            menu::RECORD | menu::STOP_RECORD => {
+                if id == menu::RECORD {
+                    self.diagnostics.start(&self.state, false)
                 } else {
-                    "overview"
+                    self.diagnostics.stop()
+                }
+                return Ok(());
+            }
+            menu::DASHBOARD | menu::PROJECTS | menu::DIAGNOSTICS => {
+                let page = match id {
+                    menu::PROJECTS => "projects",
+                    menu::DIAGNOSTICS => "diagnostics",
+                    _ => "overview",
                 };
                 if let Some(p) = &self.popup {
                     p.opening();
@@ -74,6 +82,7 @@ impl App {
                 &self.state,
                 &self.tray,
                 self.popup.as_ref().map(Popup::light),
+                self.diagnostics.status().recording,
             )?,
             Item::Exit => menu::EXIT,
             _ => return Ok(()),
