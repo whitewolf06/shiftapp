@@ -23,7 +23,25 @@ export interface Project extends Metrics {
   members: Member[]
 }
 
-export type Page = 'overview' | 'projects' | 'diagnostics'
+export interface Container {
+  id: string
+  name: string
+  started: string
+  running: boolean
+  paused: boolean
+  nano: number
+  quota: number
+  period: number
+}
+
+export interface DockerItem {
+  id: string
+  started: string
+  mode: 'cpu' | 'pause'
+  milli: number
+}
+
+export type Page = 'overview' | 'projects' | 'docker' | 'diagnostics'
 export type DiagnosticAction = 'record' | 'stoprecord' | 'autoenable' | 'autodisable' | 'logfolder'
 
 const loads = ['cpu_pct', 'gpu_pct', 'wsl_cpu_pct', 'group_cpu_pct', 'node_cpu_pct', 'foreground_cpu_pct'] as const
@@ -59,6 +77,7 @@ export interface Status {
   page: Page
   navigation: number
   diagnostics?: Diagnostics
+  docker?: { items: DockerItem[], pending: number }
 }
 
 interface DesktopWindow {
@@ -71,9 +90,10 @@ interface DesktopWindow {
 type Request =
   | { kind: 'status' | 'work' | 'game' | 'theme' | DiagnosticAction }
   | { kind: 'choose', members: Identity[] }
+  | { kind: 'docker', items: DockerItem[] }
 type Signal = 'review' | 'painted' | 'loaded'
 interface Tauri {
-  core: { invoke: (command: string, args: { request: Request | { kind: Signal | 'projects', error?: string } }) => Promise<unknown> }
+  core: { invoke: (command: string, args: { request: Request | { kind: Signal | 'projects' | 'containers', error?: string } }) => Promise<unknown> }
   window: { getCurrentWindow: () => DesktopWindow }
 }
 declare global {
@@ -107,6 +127,21 @@ function diagnostics(x: unknown): x is Diagnostics {
     && (x.latest === null || reading(x.latest))
 }
 
+const containerId = (id: unknown) => typeof id === 'string' && /^[a-f0-9]{64}$/.test(id)
+function container(x: unknown): x is Container {
+  return record(x) && containerId(x.id) && typeof x.started === 'string' && typeof x.name === 'string'
+    && typeof x.running === 'boolean' && typeof x.paused === 'boolean'
+    && [x.nano, x.period, x.quota].every(Number.isSafeInteger)
+}
+function docker(x: unknown): x is Status['docker'] {
+  return record(x) && integer(x.pending) && Array.isArray(x.items) && x.items.length <= 64
+    && x.items.every((item: unknown) => record(item) && containerId(item.id)
+      && typeof item.started === 'string' && item.started !== ''
+      && ((item.mode === 'pause' && item.milli === 0)
+        || (item.mode === 'cpu' && integer(item.milli) && item.milli >= 100 && item.milli <= 16_000)))
+    && new Set(x.items.map(item => item.id)).size === x.items.length
+}
+
 function status(x: unknown): x is Status {
   return record(x) && typeof x.active === 'boolean' && typeof x.busy === 'boolean'
     && Array.isArray(x.members) && x.members.every(identity)
@@ -114,8 +149,9 @@ function status(x: unknown): x is Status {
     && (x.error === null || typeof x.error === 'string') && typeof x.light === 'boolean'
     && Array.isArray(x.keys) && x.keys.length === 3 && x.keys.every(k => typeof k === 'boolean')
     && percent(x.cpu) && percent(x.ram) && memory(x.total_ram)
-    && (x.page === 'overview' || x.page === 'projects' || x.page === 'diagnostics') && integer(x.navigation)
+    && (x.page === 'overview' || x.page === 'projects' || x.page === 'diagnostics' || x.page === 'docker') && integer(x.navigation)
     && (x.diagnostics === undefined || diagnostics(x.diagnostics))
+    && (x.docker === undefined || docker(x.docker))
 }
 
 const metrics = (x: Record<string, unknown>) =>
@@ -139,6 +175,14 @@ export async function getStatus(request: Request): Promise<Status> {
 export async function getProjects(): Promise<Project[]> {
   const response = await bridge().core.invoke('panel', { request: { kind: 'projects' } })
   if (!Array.isArray(response) || !response.every(project))
+    throw new Error(badData)
+  return response
+}
+
+export async function getContainers(): Promise<Container[]> {
+  const response = await bridge().core.invoke('panel', { request: { kind: 'containers' } })
+  if (!Array.isArray(response) || !response.every(container)
+    || new Set(response.map(c => c.id)).size !== response.length)
     throw new Error(badData)
   return response
 }

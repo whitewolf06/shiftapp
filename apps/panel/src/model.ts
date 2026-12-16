@@ -1,9 +1,9 @@
-import type { DiagnosticAction, Identity, Member, Page, Project, Status } from './client'
+import type { DiagnosticAction, DockerItem, Identity, Member, Page, Project, Status } from './client'
 import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, watchEffect } from 'vue'
 import { getProjects, getStatus, signal, windowAction } from './client'
 import { match, onlyIdentity, same, updateDraft } from './selection'
 
-export const pages = { overview: 'Обзор', projects: 'Проекты', diagnostics: 'Диагностика' }
+export const pages = { overview: 'Обзор', projects: 'Проекты', docker: 'Docker', diagnostics: 'Диагностика' }
 export const page = ref<Page>('overview')
 export const opened = ref<string | null>(null)
 export const current = shallowRef<Status>()
@@ -83,8 +83,10 @@ export async function refresh() {
 // Do not overwrite a confirmed mode change with an older polling response.
 let version = 0
 
-export async function run(kind: 'work' | 'game' | 'choose' | 'review' | 'theme' | DiagnosticAction) {
-  if (busy.value || (kind === 'choose' && (locked.value || missing.value)))
+type Action = 'work' | 'game' | 'choose' | 'review' | 'theme' | DiagnosticAction | { kind: 'docker', items: DockerItem[] }
+
+export async function run(kind: Action) {
+  if (busy.value || (kind === 'choose' && (locked.value || missing.value)) || (typeof kind === 'object' && game.value))
     return
   pending.value = true
   actionError.value = ''
@@ -94,11 +96,10 @@ export async function run(kind: 'work' | 'game' | 'choose' | 'review' | 'theme' 
       await signal(kind)
       return
     }
-    const result = await getStatus(kind === 'choose'
-      ? { kind, members: draft.value.map(onlyIdentity) }
-      : { kind })
+    const result = await getStatus(typeof kind === 'object' ? kind
+      : kind === 'choose' ? { kind, members: draft.value.map(onlyIdentity) } : { kind })
     read(result)
-    if (kind === 'choose' && !result.error)
+    if ((kind === 'choose' || (typeof kind === 'object' && page.value === 'docker')) && !result.error)
       navigate('overview')
   }
   catch (e) {

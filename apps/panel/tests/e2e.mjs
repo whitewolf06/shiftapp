@@ -3,6 +3,7 @@ import { mkdirSync } from 'node:fs'
 import process from 'node:process'
 import { chromium, expect } from '@playwright/test'
 import { checkDiagnostics } from './diagnostics.mjs'
+import { checkDocker } from './docker.mjs'
 import { installTestClient } from './mock.mjs'
 
 async function verifyPanel() {
@@ -83,6 +84,7 @@ async function verifyPanel() {
     await button('Сбросить').click()
     await page.getByTestId('apply').click()
     await page.getByTestId('choose').waitFor()
+    await checkDocker(page, button, check, capture)
     await button('Забытые серверы').click()
     await page.evaluate(() => { window.fixture.state.keys = null })
     await expect(page.getByRole('alert')).toContainText('ответ ядра')

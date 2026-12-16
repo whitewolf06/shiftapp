@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { Activity, BriefcaseBusiness, Clock3, Copy, Folders, Gamepad2, Keyboard, LayoutDashboard, Minus,
+import { Activity, BriefcaseBusiness, Clock3, Container, Copy, Folders, Gamepad2, Keyboard, LayoutDashboard, Minus,
   Moon, PanelBottomOpen, Square, SquarePen, Sun, X } from '@lucide/vue'
 import { WlDialog } from 'legato-ui'
 import { nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import Brand from './Brand.vue'
 import Diagnostics from './Diagnostics.vue'
+import Docker from './Docker.vue'
 import Mark from './Mark.vue'
 import { busy, changed, chosen, control, current, dark, draft, error, game, group, navigate, page,
   pages, run, selected, usePanel } from './model'
@@ -15,6 +16,7 @@ import { root } from './selection'
 const items = [
   { key: 'overview', icon: LayoutDashboard },
   { key: 'projects', icon: Folders },
+  { key: 'docker', icon: Container },
   { key: 'diagnostics', icon: Activity },
 ] as const
 const shortcuts = [['Работа', 'F9', 1], ['Сменить режим', 'F10', 0], ['Игра', 'F11', 2]] as const
@@ -57,6 +59,7 @@ onUnmounted(() => {
         >
           <component :is="item.icon" :size="18" />
           <span>{{ pages[item.key] }}</span>
+          <em v-if="item.key === 'docker' && current?.docker?.items.length">{{ current.docker.items.length }}</em>
           <i
             v-if="item.key === 'diagnostics' && current?.diagnostics?.recording"
             class="recording" title="Идёт запись" data-testid="recording"
@@ -132,6 +135,7 @@ onUnmounted(() => {
       <main>
         <Overview v-if="page === 'overview'" />
         <Projects v-else-if="page === 'projects'" />
+        <Docker v-else-if="page === 'docker'" />
         <Diagnostics v-else />
       </main>
     </div>

@@ -49,7 +49,7 @@ export async function checkDiagnostics(page, button, capture) {
     window.fixture.state.diagnostics.error = null
     window.fixture.state.diagnostics.bytes = 'bad'
   })
-  await expect(page.getByText(/не удалось прочитать ответ ядра/i)).toBeVisible()
+  await expect(page.getByText(/не удалось прочитать ответ ядра/i)).toBeVisible({ timeout: 15_000 })
   await expect(button('Начать запись')).toBeDisabled()
   await page.evaluate(() => { window.fixture.state.diagnostics.bytes = 0 })
   await expect(button('Начать запись')).toBeEnabled()

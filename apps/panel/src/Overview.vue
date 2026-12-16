@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ArrowRight, BriefcaseBusiness, ChevronRight, Gamepad2 } from '@lucide/vue'
 import { WlButton, WlSegmented } from 'legato-ui'
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import Empty from './Empty.vue'
 import Graph from './Graph.vue'
 import Mark from './Mark.vue'
@@ -13,8 +13,17 @@ import Wave from './Wave.vue'
 const period = ref('5')
 const periods = ['1', '5', '15'].map(value => ({ label: `${value  } мин`, value }))
 
+const target = computed(() => selected.value.length || current.value?.docker?.items.length)
+const summary = computed(() => {
+  const state = current.value
+  const count = game.value ? state?.pending_count : selected.value.length
+  const docker = game.value ? state?.docker?.pending : state?.docker?.items.length
+  const parts = [count ? processes(count) : '', docker ? `Docker · ${docker}` : ''].filter(Boolean)
+  return parts.length ? parts.join(' · ') : 'Выбери процессы или контейнеры для игрового режима'
+})
+
 function toggle() {
-  if (game.value || selected.value.length)
+  if (game.value || target.value)
     void run(game.value ? 'work' : 'game')
   else
     navigate('projects')
@@ -31,23 +40,22 @@ function toggle() {
     <p v-if="!current">
       Получаем состояние профиля…
     </p>
-    <p v-else-if="game">
-      К восстановлению · {{ processes(current.pending_count) }}
-    </p>
     <p v-else>
-      {{ selected.length ? `В игровой группе · ${processes(selected.length)}`
-        : 'Выбери процессы для игрового режима' }}
+      {{ game ? 'К восстановлению · ' : target ? 'В игровой группе · ' : '' }}{{ summary }}
     </p>
     <div class="row action">
-      <WlButton variant="primary" :disabled="busy" :data-testid="game ? 'work' : selected.length ? 'game' : 'choose'" @click="toggle">
+      <WlButton variant="primary" :disabled="busy" :data-testid="game ? 'work' : target ? 'game' : 'choose'" @click="toggle">
         <template #icon>
           <component :is="game ? BriefcaseBusiness : Gamepad2" :size="18" />
         </template>
-        {{ game ? 'Вернуться к работе' : selected.length ? 'Включить игровой режим' : 'Выбрать проекты' }}
+        {{ game ? 'Вернуться к работе' : target ? 'Включить игровой режим' : 'Выбрать проекты' }}
       </WlButton>
-      <span v-if="(game || selected.length) && current?.keys[game ? 1 : 2]" class="keys">
+      <span v-if="(game || target) && current?.keys[game ? 1 : 2]" class="keys">
         Ctrl + Alt + {{ game ? 'F9' : 'F11' }}
       </span>
+      <button v-else-if="current && !game && !target" class="link" @click="navigate('docker')">
+        Выбрать контейнеры
+      </button>
     </div>
   </section>
 

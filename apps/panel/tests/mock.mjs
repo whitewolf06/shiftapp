@@ -27,6 +27,7 @@ export function installTestClient() {
   }
   const state = {
     diagnostics,
+    docker: { pending: 0, items: [] },
     active: false, busy: false, members: [], pending_count: 0, error: null, light: false, keys: [true, true, false],
     cpu: 32, ram: 53, total_ram: 64e9, title: 'Выбери проект', page: 'overview', navigation: 1,
   }
@@ -37,8 +38,20 @@ export function installTestClient() {
     project('whiteui', 'D:\\Sandbox\\whiteui', [member(5612, 8080, 0.2, 77, 120), member(5678, 8081, 0.3, 99, 172, 'node.exe', false)]),
     project('Проект не определён', null, [member(1234, 4000, 1.4, 320, 924)]),
   ]
+  const container = (key, name, details = {}) => ({
+    id: key.repeat(64).slice(0, 64), name, started: '2026-12-16T09:38:00Z',
+    running: true, paused: false, nano: 0, period: 0, quota: 0, ...details,
+  })
+  const containers = [
+    container('a42d1b84b735', 'storefront-api-1', { nano: 1e9 }),
+    container('4be1d9313f2c', 'storefront-worker-1'),
+    container('72f54a9e52c2', 'studio-search-1', { quota: 50_000, period: 100_000 }),
+    container('ef2f563aa9b1', 'studio-postgres-1', { paused: true }),
+    container('8cdd309ff587', 'catalog-preview-1', { running: false }),
+    container('bf1bb1d2cbb5', 'catalog-background-jobs-with-a-long-service-name-1', { nano: 100_000_000 }),
+  ]
   const actions = []
-  window.fixture = { state, list, actions }
+  window.fixture = { state, list, actions, containers }
   window.__TAURI__ = {
     window: {
       getCurrentWindow: () => ({
@@ -60,6 +73,21 @@ export function installTestClient() {
           throw new Error('Ошибка чтения списка')
         if (kind === 'projects')
           return structuredClone(list)
+        if (kind === 'containers') {
+          if (window.fixture.offline)
+            throw new Error('Docker недоступен')
+          return containers.map((c) => {
+            const item = state.active && state.docker.items.find(d => d.id === c.id && d.started === c.started)
+            if (!item)
+              return structuredClone(c)
+            return item.mode === 'pause' ? { ...c, paused: true } : { ...c, nano: item.milli * 1e6 }
+          })
+        }
+        if (kind === 'docker') {
+          if (window.fixture.rejectDocker)
+            throw new Error('Контейнер перезапущен')
+          state.docker.items = structuredClone(request.items)
+        }
         if (kind === 'status') {
           state.cpu = 25 + Math.round(16 * Math.sin(actions.length) + 10 * Math.cos(actions.length / 3))
           state.ram = 51 + Math.round(2 * Math.cos(actions.length / 5))
@@ -69,6 +97,7 @@ export function installTestClient() {
         if (kind === 'game' || kind === 'work') {
           state.active = kind === 'game'
           state.pending_count = state.active ? state.members.length : 0
+          state.docker.pending = state.active ? state.docker.items.length : 0
         }
         if (kind === 'autoenable' || kind === 'autodisable')
           diagnostics.auto = kind === 'autoenable'
