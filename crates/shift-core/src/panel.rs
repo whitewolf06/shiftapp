@@ -1,5 +1,6 @@
 //! On-demand companion. Only the core can change the profile or selection.
 mod bridge;
+mod docker;
 mod inventory;
 
 use crate::{
@@ -148,6 +149,7 @@ impl App {
             "light":self.popup.as_ref().is_some_and(Popup::light),"keys":self.tray.keys,
             "cpu":cpu,"ram":ram,"total_ram":conn.meters.total_ram(),
             "diagnostics":self.diagnostics.status(),
+            "docker":s.docker,
             "page":conn.page,"navigation":conn.navigation
         })
     }
@@ -172,6 +174,7 @@ impl App {
         };
         let Message {
             request,
+            containers,
             selection,
             answer,
             sent,
@@ -199,6 +202,7 @@ impl App {
             return;
         }
         let action = match request {
+            Request::Docker { .. } => Action::Docker(containers),
             Request::Record
             | Request::StopRecord
             | Request::AutoEnable
@@ -235,7 +239,7 @@ impl App {
                 answer.send(self.command(menu::REVIEW).map(|_| Value::Null));
                 return;
             }
-            Request::Status | Request::Projects => unreachable!(),
+            Request::Status | Request::Projects | Request::Containers => unreachable!(),
         };
         // Only submit when the queue was empty. The next ordered Updated
         // reply is ours even if a hotkey arrives while the worker is busy.

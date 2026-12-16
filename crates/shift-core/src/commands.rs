@@ -16,10 +16,11 @@ impl App {
                 }
                 return Ok(());
             }
-            menu::DASHBOARD | menu::PROJECTS | menu::DIAGNOSTICS => {
+            menu::DASHBOARD | menu::PROJECTS | menu::DIAGNOSTICS | menu::DOCKER => {
                 let page = match id {
                     menu::PROJECTS => "projects",
                     menu::DIAGNOSTICS => "diagnostics",
+                    menu::DOCKER => "docker",
                     _ => "overview",
                 };
                 if let Some(p) = &self.popup {
@@ -73,9 +74,14 @@ impl App {
         }
         let cmd = match item {
             Item::Work => menu::WORK,
-            Item::Game if self.state.target.is_some() => menu::GAME,
+            Item::Game if self.state.target.is_some() || !self.state.docker.items.is_empty() => {
+                menu::GAME
+            }
             Item::Projects => menu::DASHBOARD,
             Item::Review => menu::REVIEW,
+            Item::Group if self.state.target.is_none() && !self.state.docker.items.is_empty() => {
+                menu::DOCKER
+            }
             Item::Group => menu::PROJECTS,
             Item::More => menu::open(
                 self.hwnd,

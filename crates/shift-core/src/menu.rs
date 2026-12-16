@@ -28,6 +28,7 @@ pub const PROJECTS: usize = 111;
 pub const DIAGNOSTICS: usize = 112;
 pub const RECORD: usize = 113;
 pub const STOP_RECORD: usize = 114;
+pub const DOCKER: usize = 115;
 struct Popup(HMENU);
 impl Popup {
     fn new() -> Result<Self, String> {
@@ -112,7 +113,10 @@ fn build(
     if state.active {
         menu.add(
             0,
-            &format!("К восстановлению · {}", state.pending_count),
+            &format!(
+                "К восстановлению · {}",
+                state.pending_count + state.docker.pending
+            ),
             MF_GRAYED,
         )?;
     }
@@ -121,7 +125,7 @@ fn build(
     }
     menu.blank()?;
     let enabled = if state.active { MF_GRAYED } else { MF_STRING };
-    let has_target = if state.target.is_some() {
+    let has_target = if state.target.is_some() || !state.docker.items.is_empty() {
         MF_STRING
     } else {
         MF_GRAYED
@@ -142,6 +146,7 @@ fn build(
     menu.blank()?;
     menu.add(DASHBOARD, "Открыть ShiftApp", MF_STRING)?;
     menu.add(PROJECTS, "Игровая группа…", MF_STRING)?;
+    menu.add(DOCKER, "Контейнеры Docker…", MF_STRING)?;
     menu.add(PICK, "Системный список проектов…", MF_STRING)?;
     menu.add(REVIEW, "Проверить забытые серверы…", MF_STRING)?;
     menu.add(DIAGNOSTICS, "Диагностика…", MF_STRING)?;
@@ -151,7 +156,7 @@ fn build(
         menu.add(RECORD, "Начать запись диагностики", MF_STRING)?;
     }
     if state.target.is_some() {
-        menu.add(CLEAR, "Сбросить выбор", enabled)?;
+        menu.add(CLEAR, "Сбросить выбор процессов", enabled)?;
     }
     menu.add(DEMO, "Запустить тестовый процесс", enabled)?;
     menu.blank()?;

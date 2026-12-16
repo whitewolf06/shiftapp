@@ -34,15 +34,26 @@ impl View {
     pub fn sync(&mut self, state: &State, busy: bool) {
         self.active = state.active;
         self.busy = busy;
-        self.count = state.members.len();
+        self.count = state.members.len() + state.docker.items.len();
         self.status = if busy {
             "Применяем изменения…".into()
         } else if let Some(message) = state.error.as_deref() {
             message.lines().next().unwrap_or("Ошибка").to_owned()
+        } else if state.active && state.docker.pending > 0 {
+            format!(
+                "Процессы · {}   Docker · {}",
+                state.pending_count, state.docker.pending
+            )
         } else if state.active {
             format!("Приоритет снижен · {}", processes(state.pending_count))
         } else if let Some(pid) = state.completed {
             format!("Сервер с PID {pid} завершён")
+        } else if !state.docker.items.is_empty() {
+            format!(
+                "Процессы · {}   Docker · {}",
+                state.members.len(),
+                state.docker.items.len()
+            )
         } else if self.count == 0 {
             "Выбери процессы в «Игровой группе»".into()
         } else {

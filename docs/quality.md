@@ -9,6 +9,8 @@
 | Пробелы в изменениях и индексе | `git diff --check`, `git diff --cached --check` | Корень | Доступна |
 | Формат и анализ Rust | `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets --locked -- -D warnings` | Корень | Доступны |
 | Тесты ядра и адаптеров | `cargo test --workspace --locked` | Корень | Нужны Node.js в PATH и локальные TCP-соединения IPv4 и IPv6 |
+| Список Docker, только чтение | `cargo test --locked -p shift-core docker::api::tests::probe_local_inventory -- --ignored --nocapture` | Корень | Локальный Docker Desktop, Linux Engine |
+| Лимиты CPU, пауза и восстановление | `cargo test --locked -p shift-core docker::live::docker_desktop_roundtrip -- --ignored --nocapture` | Корень | Нужен уже загруженный `redis:7-alpine`. Три одноразовых контейнера с `/bin/sleep` без сети и подключений рабочих папок |
 | Релизная сборка ядра | `cargo build --release --locked -p shift-core` | Корень | Доступна |
 | Трей, переключения и восстановление | `./scripts/smoke.ps1` | Корень | PowerShell 7, после сборки |
 | Группа, нагрузка и изоляция проектов | `./scripts/smoke-projects.ps1` | Корень | PowerShell 7 и Node.js, после сборки |

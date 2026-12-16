@@ -1,5 +1,6 @@
 //! The panel inherits exactly two private streams. No listener, port or shared file.
-use super::inventory::Catalog;
+use super::{docker::DockerCatalog, inventory::Catalog};
+use crate::docker::{Choice, Entry};
 use crate::{projects::Selection, window};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -25,6 +26,8 @@ pub struct Member {
 #[serde(tag = "kind", rename_all = "lowercase", deny_unknown_fields)]
 pub enum Request {
     Status,
+    Containers,
+    Docker { items: Vec<Choice> },
     Projects,
     Choose { members: Vec<Member> },
     Work,
@@ -63,6 +66,7 @@ impl Answer {
 
 pub struct Message {
     pub request: Request,
+    pub containers: Vec<Entry>,
     pub selection: Option<Selection>,
     pub answer: Answer,
     pub sent: Instant,
@@ -89,6 +93,7 @@ pub fn start(
         .spawn(move || {
             let mut input = BufReader::new(input);
             let catalog = Arc::new(Catalog::default());
+            let docker = Arc::new(DockerCatalog::default());
             loop {
                 let mut line = String::new();
                 if !matches!((&mut input).take(256*1024).read_line(&mut line), Ok(n) if n>0)
@@ -100,6 +105,20 @@ pub fn start(
                     continue;
                 };
                 let answer = Answer { id, tx: tx.clone() };
+                let containers = match &request {
+                    Request::Containers => {
+                        docker.load(answer);
+                        continue;
+                    }
+                    Request::Docker { items } => match docker.choose(items) {
+                        Ok(chosen) => chosen,
+                        Err(e) => {
+                            answer.send(Err(e));
+                            continue;
+                        }
+                    },
+                    _ => Vec::new(),
+                };
                 let selection = match &request {
                     Request::Projects => {
                         catalog.load(answer);
@@ -121,6 +140,7 @@ pub fn start(
                 if calls
                     .send(Message {
                         request,
+                        containers,
                         selection,
                         answer,
                         sent: Instant::now(),
@@ -144,11 +164,20 @@ mod tests {
     fn accept_only_panel_commands_and_decimal_identity_strings() {
         assert!(
             serde_json::from_str::<Request>(
+                r#"{"kind":"docker","items":[{"id":"abc","started":"t","mode":"pause","milli":0}]}"#
+            )
+            .is_ok()
+        );
+        assert!(
+            serde_json::from_str::<Request>(
                 r#"{"kind":"choose","members":[{"pid":7,"creation":"134216130449999999"}]}"#
             )
             .is_ok()
         );
         for text in [
+            r#"{"kind":"docker","items":[{"id":"abc","started":"t","mode":"stop","milli":0}]}"#,
+            r#"{"kind":"docker","items":[{"id":"abc","started":"t","mode":"pause","milli":0,"name":"override"}]}"#,
+            r#"{"kind":"docker","items":[],"endpoint":"remote"}"#,
             r#"{"kind":"choose","members":[{"pid":7,"creation":134216130449999999}]}"#,
             r#"{"kind":"terminate","pid":55}"#,
             r#"{"kind":"exit"}"#,

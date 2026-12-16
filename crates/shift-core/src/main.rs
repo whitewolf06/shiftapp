@@ -3,6 +3,7 @@ mod approval;
 mod commands;
 mod config;
 mod diagnostics;
+mod docker;
 mod forgotten;
 mod icons;
 mod menu;
@@ -130,6 +131,7 @@ impl App {
                     "popup_hwnd":self.popup.as_ref().map(|p|p.hwnd.0 as isize),
                     "mode":if self.state.active {"game"}else{"work"},
                     "diagnostics":self.diagnostics.status(),
+                    "docker":self.state.docker,
                     "target_pid":self.state.target,
                     "targets":self.state.members.iter().map(|m|m.0).collect::<Vec<_>>(),
                     "pending_count":self.state.pending_count,
