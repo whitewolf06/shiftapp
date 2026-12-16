@@ -15,7 +15,7 @@ function files(count: number) {
 const sources = computed(() => [
   { label: 'WSL', cpu: data.value?.wsl_cpu_pct, ram: data.value?.wsl_ws_mib },
   { label: 'Все Node.js', cpu: data.value?.node_cpu_pct, ram: data.value?.node_ws_mib },
-  { label: 'Ограничения', cpu: data.value?.group_cpu_pct, ram: data.value?.group_ws_mib },
+  { label: 'Игровая группа', cpu: data.value?.group_cpu_pct, ram: data.value?.group_ws_mib },
   { label: 'Активное окно', cpu: data.value?.foreground_cpu_pct, ram: data.value?.foreground_ws_mib },
 ])
 const note = computed(() => {
@@ -73,7 +73,7 @@ function temperature(value?: number | null) {
           :model-value="log.auto" :disabled="busy"
           @update:model-value="value => run(value ? 'autoenable' : 'autodisable')"
         >
-          Записывать при переходе в «Производительность»
+          Записывать при переходе в «Игру»
         </WlSwitch>
       </div>
       <p v-if="log.error" role="alert">

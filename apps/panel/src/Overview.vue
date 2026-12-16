@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ArrowRight, BriefcaseBusiness, ChevronRight, Zap } from '@lucide/vue'
+import { ArrowRight, BriefcaseBusiness, ChevronRight, Gamepad2 } from '@lucide/vue'
 import { WlButton, WlSegmented } from 'legato-ui'
 import { computed, ref } from 'vue'
 import Empty from './Empty.vue'
@@ -19,7 +19,7 @@ const summary = computed(() => {
   const count = game.value ? state?.pending_count : selected.value.length
   const docker = game.value ? state?.docker?.pending : state?.docker?.items.length
   const parts = [count ? processes(count) : '', docker ? `Docker · ${docker}` : ''].filter(Boolean)
-  return parts.length ? parts.join(' · ') : 'Выбери процессы или контейнеры для ограничения нагрузки'
+  return parts.length ? parts.join(' · ') : 'Выбери процессы или контейнеры для игрового режима'
 })
 
 function toggle() {
@@ -34,21 +34,21 @@ function toggle() {
   <section class="banner surface">
     <Wave />
     <h2 class="row">
-      <component :is="game ? Zap : BriefcaseBusiness" :size="23" />
-      {{ !current ? 'Подключение к ShiftApp' : game ? 'Производительность' : 'Работа' }}
+      <component :is="game ? Gamepad2 : BriefcaseBusiness" :size="23" />
+      {{ !current ? 'Подключение к ShiftApp' : game ? 'Игра' : 'Работа' }}
     </h2>
     <p v-if="!current">
       Получаем состояние профиля…
     </p>
     <p v-else>
-      {{ game ? 'К восстановлению · ' : target ? 'Выбрано · ' : '' }}{{ summary }}
+      {{ game ? 'К восстановлению · ' : target ? 'В игровой группе · ' : '' }}{{ summary }}
     </p>
     <div class="row action">
       <WlButton variant="primary" :disabled="busy" :data-testid="game ? 'work' : target ? 'game' : 'choose'" @click="toggle">
         <template #icon>
-          <component :is="game ? BriefcaseBusiness : Zap" :size="18" />
+          <component :is="game ? BriefcaseBusiness : Gamepad2" :size="18" />
         </template>
-        {{ game ? 'Вернуться к работе' : target ? 'Включить «Производительность»' : 'Выбрать проекты' }}
+        {{ game ? 'Вернуться к работе' : target ? 'Включить игровой режим' : 'Выбрать проекты' }}
       </WlButton>
       <span v-if="(game || target) && current?.keys[game ? 1 : 2]" class="keys">
         Ctrl + Alt + {{ game ? 'F9' : 'F11' }}
