@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { mkdirSync } from 'node:fs'
 import process from 'node:process'
 import { chromium, expect } from '@playwright/test'
+import { checkDiagnostics } from './diagnostics.mjs'
 import { installTestClient } from './mock.mjs'
 
 async function verifyPanel() {
@@ -28,7 +29,7 @@ async function verifyPanel() {
     const capture = async name => {
       await page.mouse.move(0, 0)
       await page.evaluate(() => document.fonts.ready)
-      const clipping = await page.evaluate(() => [...document.querySelectorAll('.listing, main, .grid, aside, .toolbar')]
+      const clipping = await page.evaluate(() => [...document.querySelectorAll('.listing, main, .grid, aside, .toolbar, .diagnostics .surface')]
         .filter(el => el.scrollWidth > el.clientWidth + 1).map(el => el.className))
       assert.deepEqual(clipping, [])
       await page.screenshot({ path: `${output + name  }.png` })
@@ -72,6 +73,7 @@ async function verifyPanel() {
     await page.getByTestId('apply').click()
     await expect(page.getByTestId('game')).toBeVisible()
     assert.deepEqual(await page.evaluate(() => window.fixture.state.members.map(m => m.pid)), [9021, 9022])
+    await checkDiagnostics(page, button, capture)
     await button('Светлая тема').click()
     await button('Тёмная тема').waitFor()
     await page.setViewportSize({ width: 820, height: 540 })

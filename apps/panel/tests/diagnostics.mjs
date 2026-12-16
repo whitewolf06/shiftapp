@@ -1,0 +1,57 @@
+import assert from 'node:assert/strict'
+import { expect } from '@playwright/test'
+
+export async function checkDiagnostics(page, button, capture) {
+  const visit = () => page.getByTestId('diagnostics').click()
+  const switchMode = async (mode) => {
+    await page.getByTestId('overview').click()
+    await page.getByTestId(mode).click()
+    await visit()
+  }
+  const automatic = page.getByRole('switch', { name: 'Записывать при переходе в «Игру»' })
+  await visit()
+  await expect(button('Начать запись')).toBeEnabled()
+  await expect(automatic).not.toBeChecked()
+  await capture('diagnostics')
+  await button('Начать запись').click()
+  await expect(page.getByTestId('recording')).toBeVisible()
+  await expect(page.getByText('62 °C')).toBeVisible()
+  await expect(page.getByText('—', { exact: true })).toHaveCount(1)
+  await expect(page.getByRole('row', { name: /WSL/ })).toContainText('16,3%')
+  await expect(page.getByText(/31 КиБ из 1 ГиБ/)).toBeVisible()
+  await capture('diagnostics-manual')
+  await automatic.click()
+  await expect(automatic).toBeChecked()
+  await switchMode('game')
+  await switchMode('work')
+  await expect(button('Остановить запись')).toBeEnabled()
+  await button('Остановить запись').click()
+  await expect(page.getByTestId('recording')).toHaveCount(0)
+  await switchMode('game')
+  await expect(page.getByText('Запись закончится при возврате в «Работу».')).toBeVisible()
+  await button('Светлая тема').click()
+  await button('Тёмная тема').waitFor()
+  await page.setViewportSize({ width: 820, height: 540 })
+  await capture('diagnostics-narrow')
+  await expect(page.locator('.storage')).toBeInViewport({ ratio: 1 })
+  await button('Тёмная тема').click()
+  await button('Светлая тема').waitFor()
+  await page.setViewportSize({ width: 1144, height: 808 })
+  await switchMode('work')
+  await expect(button('Начать запись')).toBeEnabled()
+  await automatic.click()
+  await expect(automatic).not.toBeChecked()
+  await button('Открыть папку').click()
+  assert.ok(await page.evaluate(() => window.fixture.actions.includes('logfolder')))
+  await page.evaluate(() => { window.fixture.state.diagnostics.error = 'Журнал недоступен' })
+  await expect(page.getByRole('alert')).toContainText('Журнал недоступен')
+  await page.evaluate(() => {
+    window.fixture.state.diagnostics.error = null
+    window.fixture.state.diagnostics.bytes = 'bad'
+  })
+  await expect(page.getByText(/не удалось прочитать ответ ядра/i)).toBeVisible()
+  await expect(button('Начать запись')).toBeDisabled()
+  await page.evaluate(() => { window.fixture.state.diagnostics.bytes = 0 })
+  await expect(button('Начать запись')).toBeEnabled()
+  await page.getByTestId('overview').click()
+}

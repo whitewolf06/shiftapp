@@ -8,7 +8,25 @@ export function installTestClient() {
     const sum = key => members.reduce((n, m) => n + m[key], 0)
     return { name, root, members, working_set: sum('working_set'), private_bytes: sum('private_bytes'), cpu_percent: sum('cpu_percent') }
   }
+  const diagnostics = {
+    recording: false, automatic: false, auto: false, bytes: 0, limit: 1024 ** 3,
+    samples: 0, files: 0, latest: null, error: null,
+  }
+  const record = (automatic) => {
+    diagnostics.recording = true
+    diagnostics.automatic = automatic
+    diagnostics.files++
+    diagnostics.samples = 73
+    diagnostics.bytes += 31 * 1024
+    diagnostics.latest = {
+      cpu_pct: 97.4, cpu_temp_c: null, gpu_pct: 81, gpu_temp_c: 62, vram_used_mib: 7120, vram_total_mib: 16384,
+      ram_available_mib: 11776, ram_total_mib: 65536, commit_free_mib: 330, node_cpu_pct: 6.5, node_ws_mib: 2873,
+      wsl_cpu_pct: 16.3, wsl_ws_mib: 2276, group_cpu_pct: 1.1, group_ws_mib: 783,
+      foreground_cpu_pct: 34.9, foreground_ws_mib: 10024,
+    }
+  }
   const state = {
+    diagnostics,
     active: false, busy: false, members: [], pending_count: 0, error: null, light: false, keys: [true, true, false],
     cpu: 32, ram: 53, total_ram: 64e9, title: 'Выбери проект', page: 'overview', navigation: 1,
   }
@@ -51,6 +69,15 @@ export function installTestClient() {
         if (kind === 'game' || kind === 'work') {
           state.active = kind === 'game'
           state.pending_count = state.active ? state.members.length : 0
+        }
+        if (kind === 'autoenable' || kind === 'autodisable')
+          diagnostics.auto = kind === 'autoenable'
+        if (kind === 'record' || (kind === 'game' && diagnostics.auto && !diagnostics.recording))
+          record(kind === 'game')
+        if (kind === 'stoprecord' || (kind === 'work' && diagnostics.automatic)) {
+          diagnostics.recording = false
+          diagnostics.automatic = false
+          diagnostics.latest = null
         }
         if (kind === 'theme')
           state.light = !state.light

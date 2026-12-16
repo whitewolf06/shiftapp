@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { BriefcaseBusiness, Clock3, Copy, Folders, Gamepad2, Keyboard, LayoutDashboard, Minus,
+import { Activity, BriefcaseBusiness, Clock3, Copy, Folders, Gamepad2, Keyboard, LayoutDashboard, Minus,
   Moon, PanelBottomOpen, Square, SquarePen, Sun, X } from '@lucide/vue'
 import { WlDialog } from 'legato-ui'
 import { nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import Brand from './Brand.vue'
+import Diagnostics from './Diagnostics.vue'
 import Mark from './Mark.vue'
 import { busy, changed, chosen, control, current, dark, draft, error, game, group, navigate, page,
   pages, run, selected, usePanel } from './model'
@@ -11,7 +12,11 @@ import Overview from './Overview.vue'
 import Projects from './Projects.vue'
 import { root } from './selection'
 
-const items = [{ key: 'overview', icon: LayoutDashboard }, { key: 'projects', icon: Folders }] as const
+const items = [
+  { key: 'overview', icon: LayoutDashboard },
+  { key: 'projects', icon: Folders },
+  { key: 'diagnostics', icon: Activity },
+] as const
 const shortcuts = [['Работа', 'F9', 1], ['Сменить режим', 'F10', 0], ['Игра', 'F11', 2]] as const
 const maximized = ref(false)
 const help = ref(false)
@@ -52,6 +57,10 @@ onUnmounted(() => {
         >
           <component :is="item.icon" :size="18" />
           <span>{{ pages[item.key] }}</span>
+          <i
+            v-if="item.key === 'diagnostics' && current?.diagnostics?.recording"
+            class="recording" title="Идёт запись" data-testid="recording"
+          />
         </button>
         <button
           class="row nav" :disabled="busy" title="Проверить забытые серверы в меню Windows"
@@ -122,7 +131,8 @@ onUnmounted(() => {
       </div>
       <main>
         <Overview v-if="page === 'overview'" />
-        <Projects v-else />
+        <Projects v-else-if="page === 'projects'" />
+        <Diagnostics v-else />
       </main>
     </div>
   </div>
@@ -146,11 +156,12 @@ header .title, aside :deep(.brand > *) { pointer-events:none }
 .saved .link { padding:4px 11px; text-align:left; overflow-wrap:anywhere }
 aside { background:var(--soft); border-right:1px solid var(--line); padding:0 12px; display:flex; flex-direction:column; overflow:auto }
 aside .brand { height:74px; flex:none; padding-left:11px }
-.nav { padding:0 12px; height:41px; margin:3px 0; width:100%; font-size:13.5px; font-weight:500;
+.nav { position:relative; padding:0 12px; height:41px; margin:3px 0; width:100%; font-size:13.5px; font-weight:500;
   gap:9px; color:var(--wl-text-2); border-radius:var(--wl-radius); text-align:left }
 .nav span { white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
 .nav:hover { color:var(--wl-text); background:var(--wl-bg-hover) }
 .nav.active { background:var(--wl-accent-soft); color:var(--wl-text-accent) }
+.recording { margin-left:auto; width:8px; height:8px; background:var(--third); border-radius:50% }
 .nav b, .nav em { margin-left:auto }
 .nav em { font-size:12px; font-weight:400; font-style:normal; color:var(--wl-text-3) }
 .saved { margin-top:19px; padding-top:15px; border-top:1px solid var(--line) }
@@ -173,6 +184,7 @@ kbd { padding:4px 8px; background:var(--wl-bg-soft); border-radius:6px; font:500
   .window { width:100%; height:100dvh; grid-template-columns:62px minmax(0,1fr); border-radius:0; border:none }
   .nav span,.nav b,.saved,.state span,.state i,.separator { display:none }
   .nav,.state,aside .brand { padding:0; justify-content:center }
+  .recording { position:absolute; right:5px; top:6px }
   aside { padding:0 8px }
   aside :deep(.brand span) { display:none }
   main { padding:0 14px 16px }

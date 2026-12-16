@@ -23,7 +23,26 @@ export interface Project extends Metrics {
   members: Member[]
 }
 
-export type Page = 'overview' | 'projects'
+export type Page = 'overview' | 'projects' | 'diagnostics'
+export type DiagnosticAction = 'record' | 'stoprecord' | 'autoenable' | 'autodisable' | 'logfolder'
+
+const loads = ['cpu_pct', 'gpu_pct', 'wsl_cpu_pct', 'group_cpu_pct', 'node_cpu_pct', 'foreground_cpu_pct'] as const
+const sizes = ['ram_available_mib', 'ram_total_mib', 'commit_free_mib', 'vram_used_mib', 'vram_total_mib',
+  'wsl_ws_mib', 'group_ws_mib', 'node_ws_mib', 'foreground_ws_mib'] as const
+const temperatures = ['cpu_temp_c', 'gpu_temp_c'] as const
+type Reading = Record<typeof loads[number] | typeof sizes[number] | typeof temperatures[number], number | null>
+
+interface Diagnostics {
+  recording: boolean
+  auto: boolean
+  automatic: boolean
+  bytes: number
+  limit: number
+  files: number
+  samples: number
+  error: string | null
+  latest: Reading | null
+}
 
 export interface Status {
   active: boolean
@@ -39,6 +58,7 @@ export interface Status {
   total_ram: number | null
   page: Page
   navigation: number
+  diagnostics?: Diagnostics
 }
 
 interface DesktopWindow {
@@ -49,7 +69,7 @@ interface DesktopWindow {
 }
 
 type Request =
-  | { kind: 'status' | 'work' | 'game' | 'theme' }
+  | { kind: 'status' | 'work' | 'game' | 'theme' | DiagnosticAction }
   | { kind: 'choose', members: Identity[] }
 type Signal = 'review' | 'painted' | 'loaded'
 interface Tauri {
@@ -75,6 +95,18 @@ const percent = (x: unknown) => x === null || (numeric(x) && x <= 100)
 const memory = (x: unknown) => x === null || integer(x)
 const identity = (x: unknown): x is Identity => record(x) && integer(x.pid) && x.pid > 0
   && typeof x.creation === 'string' && /^\d{1,20}$/.test(x.creation)
+function reading(x: unknown): x is Reading {
+  return record(x) && loads.every(key => percent(x[key])) && sizes.every(key => memory(x[key]))
+    && temperatures.every(key => x[key] === null || Number.isFinite(x[key]))
+}
+
+function diagnostics(x: unknown): x is Diagnostics {
+  return record(x) && typeof x.recording === 'boolean' && typeof x.auto === 'boolean'
+    && typeof x.automatic === 'boolean' && integer(x.bytes) && integer(x.limit) && x.limit > 0
+    && integer(x.files) && integer(x.samples) && (x.error === null || typeof x.error === 'string')
+    && (x.latest === null || reading(x.latest))
+}
+
 function status(x: unknown): x is Status {
   return record(x) && typeof x.active === 'boolean' && typeof x.busy === 'boolean'
     && Array.isArray(x.members) && x.members.every(identity)
@@ -82,7 +114,8 @@ function status(x: unknown): x is Status {
     && (x.error === null || typeof x.error === 'string') && typeof x.light === 'boolean'
     && Array.isArray(x.keys) && x.keys.length === 3 && x.keys.every(k => typeof k === 'boolean')
     && percent(x.cpu) && percent(x.ram) && memory(x.total_ram)
-    && (x.page === 'overview' || x.page === 'projects') && integer(x.navigation)
+    && (x.page === 'overview' || x.page === 'projects' || x.page === 'diagnostics') && integer(x.navigation)
+    && (x.diagnostics === undefined || diagnostics(x.diagnostics))
 }
 
 const metrics = (x: Record<string, unknown>) =>
