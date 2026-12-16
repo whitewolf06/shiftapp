@@ -26,12 +26,27 @@ export interface Project extends Metrics {
 export interface Container {
   id: string
   name: string
+  project?: string | null
   started: string
   running: boolean
   paused: boolean
   nano: number
   quota: number
   period: number
+}
+
+export interface ContainerSample {
+  id: string
+  started: string
+  cpu: number | null
+  ram: number | null
+}
+
+export interface ContainerStats {
+  items: ContainerSample[]
+  wsl_cpu: number | null
+  wsl_ram: number | null
+  processors: number
 }
 
 export interface DockerItem {
@@ -93,7 +108,7 @@ type Request =
   | { kind: 'docker', items: DockerItem[] }
 type Signal = 'review' | 'painted' | 'loaded'
 interface Tauri {
-  core: { invoke: (command: string, args: { request: Request | { kind: Signal | 'projects' | 'containers', error?: string } }) => Promise<unknown> }
+  core: { invoke: (command: string, args: { request: Request | { kind: Signal | 'projects' | 'containers' | 'containerstats', error?: string } }) => Promise<unknown> }
   window: { getCurrentWindow: () => DesktopWindow }
 }
 declare global {
@@ -130,8 +145,18 @@ function diagnostics(x: unknown): x is Diagnostics {
 const containerId = (id: unknown) => typeof id === 'string' && /^[a-f0-9]{64}$/.test(id)
 function container(x: unknown): x is Container {
   return record(x) && containerId(x.id) && typeof x.started === 'string' && typeof x.name === 'string'
+    && (x.project == null || typeof x.project === 'string')
     && typeof x.running === 'boolean' && typeof x.paused === 'boolean'
     && [x.nano, x.period, x.quota].every(Number.isSafeInteger)
+}
+function stats(x: unknown): x is ContainerStats {
+  // One fully occupied logical processor counts as 100% on this page.
+  return record(x) && integer(x.processors) && x.processors > 0
+    && (x.wsl_cpu === null || numeric(x.wsl_cpu)) && memory(x.wsl_ram)
+    && Array.isArray(x.items) && x.items.every((s: unknown) => record(s) && containerId(s.id)
+      && typeof s.started === 'string' && s.started !== ''
+      && (s.cpu === null || numeric(s.cpu)) && memory(s.ram))
+    && new Set(x.items.map(s => s.id)).size === x.items.length
 }
 function docker(x: unknown): x is Status['docker'] {
   return record(x) && integer(x.pending) && Array.isArray(x.items) && x.items.length <= 64
@@ -183,6 +208,13 @@ export async function getContainers(): Promise<Container[]> {
   const response = await bridge().core.invoke('panel', { request: { kind: 'containers' } })
   if (!Array.isArray(response) || !response.every(container)
     || new Set(response.map(c => c.id)).size !== response.length)
+    throw new Error(badData)
+  return response
+}
+
+export async function getContainerStats(): Promise<ContainerStats> {
+  const response = await bridge().core.invoke('panel', { request: { kind: 'containerstats' } })
+  if (!stats(response))
     throw new Error(badData)
   return response
 }

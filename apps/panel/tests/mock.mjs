@@ -39,7 +39,7 @@ export function installTestClient() {
     project('Проект не определён', null, [member(1234, 4000, 1.4, 320, 924)]),
   ]
   const container = (key, name, details = {}) => ({
-    id: key.repeat(64).slice(0, 64), name, started: '2026-12-16T09:38:00Z',
+    id: key.repeat(64).slice(0, 64), name, project: name.split('-')[0], started: '2026-12-16T09:38:00Z',
     running: true, paused: false, nano: 0, period: 0, quota: 0, ...details,
   })
   const containers = [
@@ -51,7 +51,13 @@ export function installTestClient() {
     container('bf1bb1d2cbb5', 'catalog-background-jobs-with-a-long-service-name-1', { nano: 100_000_000 }),
   ]
   const actions = []
-  window.fixture = { state, list, actions, containers }
+  const stats = {
+    processors: 16, wsl_cpu: 183.3, wsl_ram: 5.2e9,
+    items: containers.map(({ id, started }, i) => ({
+      id, started, cpu: [73.7, 52.8, 9.1, 0, null, 0.9][i], ram: [345e6, 154e6, 1.3e9, 215e6, null, 76e6][i],
+    })),
+  }
+  window.fixture = { state, list, actions, containers, stats }
   window.__TAURI__ = {
     window: {
       getCurrentWindow: () => ({
@@ -73,6 +79,14 @@ export function installTestClient() {
           throw new Error('Ошибка чтения списка')
         if (kind === 'projects')
           return structuredClone(list)
+        if (kind === 'containerstats') {
+          const fixture = window.fixture
+          if (fixture.statsError)
+            throw new Error(fixture.statsError)
+          if (fixture.statsPending)
+            await fixture.statsPending
+          return structuredClone(stats)
+        }
         if (kind === 'containers') {
           if (window.fixture.offline)
             throw new Error('Docker недоступен')

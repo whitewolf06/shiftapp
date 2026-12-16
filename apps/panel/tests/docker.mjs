@@ -1,6 +1,67 @@
 import assert from 'node:assert/strict'
 import { expect } from '@playwright/test'
 
+async function checkLiveStats(page, button, input) {
+  const summary = page.getByTestId('docker-summary')
+  await expect(summary).toContainText('136,5%')
+  await expect(summary).toContainText('183,3%')
+  const first = page.locator('main .entry').first()
+  await expect(first).toContainText('storefront-api-1')
+  await button('Сортировать по ОЗУ').click()
+  await expect(first).toContainText('studio-search-1')
+  await button('Сортировать по CPU').click()
+  await expect(first).toContainText('storefront-api-1')
+
+  await input.focus()
+  await page.evaluate(() => { window.fixture.stats.items[0].cpu = 12.2 })
+  await expect(first).toContainText('12,2%')
+  await expect(input).toHaveValue('0.25')
+  await expect(input).toBeFocused()
+  assert.equal(await page.evaluate(() => window.fixture.actions.filter(k => k === 'containers').length), 1)
+  await input.blur()
+  await expect(first).toContainText('storefront-worker-1')
+
+  // Visibility changes invalidate all previous samples, even when IPC runs late.
+  const hidden = value => page.evaluate((flag) => {
+    Object.defineProperty(document, 'hidden', { configurable: true, value: flag })
+    document.dispatchEvent(new Event('visibilitychange'))
+  }, value)
+  const calls = () => page.evaluate(() => window.fixture.actions.filter(k => k === 'containerstats').length)
+  await hidden(true)
+  await expect(summary).not.toContainText('183,3%')
+  const count = await calls()
+  await page.waitForTimeout(2200)
+  assert.equal(await calls(), count)
+
+  await page.evaluate(() => {
+    window.fixture.statsPending = new Promise((resolve) => { window.fixture.resume = resolve })
+  })
+  await hidden(false)
+  await expect.poll(calls).toBe(count + 1)
+  await page.waitForTimeout(2200)
+  assert.equal(await calls(), count + 1)
+  await page.evaluate(() => {
+    window.fixture.stats.items[1].cpu = null
+    window.fixture.resume()
+  })
+  await expect(summary).toContainText('183,3%')
+  await expect(page.getByText('Часть данных недоступна')).toBeVisible()
+  await expect(first).toContainText('storefront-api-1')
+  await page.evaluate(() => { window.fixture.statsError = 'Состав Docker изменился. Обнови список.' })
+  await expect(page.getByText('Состав изменился. Обнови список')).toBeVisible()
+  await expect(first).not.toContainText('12,2%')
+  await expect(summary).not.toContainText('183,3%')
+  await page.evaluate(() => {
+    window.fixture.statsError = ''
+    window.fixture.stats.items[0].cpu = 73.7
+    window.fixture.stats.items[1].cpu = 52.8
+    delete document.hidden
+    document.dispatchEvent(new Event('visibilitychange'))
+  })
+  await expect(summary).toContainText('136,5%')
+  await expect(input).toHaveValue('0.25')
+}
+
 export async function checkDocker(page, button, check, capture) {
   const visit = () => page.getByTestId('docker').click()
   const refresh = () => button('Обновить контейнеры').click()
@@ -27,6 +88,7 @@ export async function checkDocker(page, button, check, capture) {
   await button('Тёмная тема').click()
   await button('Светлая тема').waitFor()
   await capture('docker')
+  await checkLiveStats(page, button, input)
   assert.deepEqual(await items(), [])
   await page.evaluate(() => { window.fixture.rejectDocker = true })
   await apply.click()
