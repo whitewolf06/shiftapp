@@ -1,8 +1,12 @@
-use super::{Backend, Change, Container, Entry, Status, api::Desktop, journal};
+use super::{Backend, Container, Entry, Status, api::Desktop, journal};
 use std::{
     path::{Path, PathBuf},
     thread,
+    time::{Duration, Instant},
 };
+
+const BATCH: usize = 4;
+const ENTER_BUDGET: Duration = Duration::from_secs(6);
 
 pub(crate) struct Manager {
     pub(super) backend: Box<dyn Backend + Send>,
@@ -59,6 +63,7 @@ impl Manager {
         if self.isolated || !journal::load(&self.root)?.is_empty() {
             return Err("Восстанови Docker через «Работу».".into());
         }
+        let deadline = Instant::now() + ENTER_BUDGET;
         let list = self.fetch(&self.selected)?;
         for item in &self.selected {
             item.validate()?;
@@ -69,30 +74,43 @@ impl Manager {
                 ));
             }
         }
-        journal::save(&self.root, &self.selected)?;
-        self.pending = self.selected.clone();
-        let commands = self
-            .pending
-            .iter()
-            .map(|entry| (entry, entry.requested()))
-            .collect::<Vec<_>>();
-        let failure = self.apply(&commands);
-        let result = self.fetch(&self.pending).and_then(|now| {
-            for entry in &self.pending {
-                if !now.iter().any(|c| entry.applied(c)) {
-                    return Err(format!(
-                        "Docker не подтвердил изменение {}.",
-                        entry.original.name
-                    ));
-                }
+        if let Err(reason) = self.enter(deadline) {
+            if !self.active() {
+                return Err(reason);
             }
-            Ok(())
-        });
-        if let Some(reason) = failure.or_else(|| result.err()) {
             return Err(match self.work() {
                 Ok(()) => reason,
                 Err(e) => format!("{reason} {e}"),
             });
+        }
+        Ok(())
+    }
+
+    fn enter(&mut self, deadline: Instant) -> Result<(), String> {
+        for batch in self.selected.chunks(BATCH) {
+            if Instant::now() >= deadline {
+                return Err("Docker долго отвечает. Обнови список.".into());
+            }
+            // Publish only batches that may have reached Docker. A later failed
+            // write leaves both the disk and in-memory plans at the prior prefix.
+            let end = self.pending.len() + batch.len();
+            journal::save(&self.root, &self.selected[..end])?;
+            self.pending.extend_from_slice(batch);
+            let backend = &*self.backend;
+            for result in parallel(batch, |entry| {
+                backend.apply(&entry.choice.id, entry.requested())
+            }) {
+                result?;
+            }
+        }
+        let now = self.fetch(&self.pending)?;
+        for entry in &self.pending {
+            if !now.iter().any(|c| entry.applied(c)) {
+                return Err(format!(
+                    "Docker не подтвердил изменение {}.",
+                    entry.original.name
+                ));
+            }
         }
         Ok(())
     }
@@ -107,49 +125,32 @@ impl Manager {
                 return Ok(());
             }
         }
-        let list = self.fetch(&self.pending)?;
         let mut changed = false;
-        let mut commands = Vec::new();
-        for entry in &self.pending {
-            if let Some(now) = list.iter().find(|c| c.id == entry.original.id) {
-                if let Some(cmd) = entry.restore(now) {
-                    commands.push((entry, cmd));
-                } else if !entry.restored(now) {
-                    changed = true;
-                }
-            }
-        }
         let mut left = vec![];
-        if !commands.is_empty() {
-            let cause = self.apply(&commands);
-            let current = self.fetch(&self.pending)?;
-            for (entry, _) in commands {
-                if let Some(now) = current.iter().find(|c| c.id == entry.original.id)
-                    && !entry.restored(now)
-                {
-                    if entry.restore(now).is_some() {
+        let mut failure = None;
+        let backend = &*self.backend;
+        for batch in self.pending.chunks(BATCH) {
+            // A failed inspect for one ID must not strand its neighbours.
+            let results = parallel(batch, |entry| restore(backend, entry));
+            for (entry, result) in batch.iter().zip(results) {
+                match result {
+                    Ok(Restored::Done) => {}
+                    Ok(Restored::External) => changed = true,
+                    Err(reason) => {
                         left.push(entry.clone());
-                    } else {
-                        changed = true;
+                        failure.get_or_insert(reason);
                     }
                 }
             }
-            if !left.is_empty() {
-                self.publish(left)?;
-                return Err(cause
-                    .unwrap_or_else(|| "Docker не подтвердил возврат. Повтори «Работу».".into()));
-            }
         }
-        self.publish(left)?;
+        journal::save(&self.root, &left)?;
+        self.pending = left;
+        if let Some(reason) = failure {
+            return Err(reason);
+        }
         if changed {
             return Err("Часть настроек Docker изменена извне. Оставили их как есть.".into());
         }
-        Ok(())
-    }
-
-    fn publish(&mut self, entries: Vec<Entry>) -> Result<(), String> {
-        journal::save(&self.root, &entries)?;
-        self.pending = entries;
         Ok(())
     }
 
@@ -161,37 +162,58 @@ impl Manager {
                 .collect::<Vec<_>>(),
         )
     }
+}
 
-    fn apply(&self, calls: &[(&Entry, Change)]) -> Option<String> {
-        // Keep a bounded number of Docker clients and check every result against
-        // a fresh inspection. Stop applying new restrictions after a failed wave.
-        let backend = &*self.backend;
-        let mut failure = None;
-        for group in calls.chunks(4) {
-            thread::scope(|scope| {
-                let mut jobs = Vec::new();
-                for (entry, command) in group {
-                    let id = &entry.choice.id;
-                    match thread::Builder::new()
-                        .spawn_scoped(scope, move || backend.apply(id, *command))
-                    {
-                        Ok(handle) => jobs.push((handle, &entry.original.name)),
-                        Err(e) => failure = Some(e.to_string()),
-                    }
-                }
-                for (job, name) in jobs {
-                    if let Err(e) = job
-                        .join()
-                        .unwrap_or_else(|_| Err("Прерван запрос Docker.".into()))
-                    {
-                        failure = Some(format!("{name}. {e}"));
-                    }
-                }
-            });
-            if failure.is_some() && group.iter().any(|(e, c)| e.requested() == *c) {
-                break;
-            }
+enum Restored {
+    Done,
+    External,
+}
+
+fn restore(backend: &dyn Backend, entry: &Entry) -> Result<Restored, String> {
+    let id = &entry.choice.id;
+    let inspect = || {
+        backend
+            .inspect(std::slice::from_ref(id))
+            .map(|mut rows| rows.pop())
+    };
+    let Some(mut now) = inspect()? else {
+        return Ok(Restored::Done);
+    };
+    if let Some(command) = entry.restore(&now) {
+        // Even after a transport error Docker may already have applied the change.
+        let outcome = backend.apply(id, command);
+        let Some(current) = inspect()? else {
+            return Ok(Restored::Done);
+        };
+        now = current;
+        if entry.restore(&now).is_some() {
+            outcome?;
+            return Err("Docker не подтвердил возврат. Повтори «Работу».".into());
         }
-        failure
     }
+    Ok(if entry.restored(&now) {
+        Restored::Done
+    } else {
+        Restored::External
+    })
+}
+
+fn parallel<T: Send>(
+    batch: &[Entry],
+    run: impl Fn(&Entry) -> Result<T, String> + Sync,
+) -> Vec<Result<T, String>> {
+    thread::scope(|scope| {
+        let mut jobs = Vec::new();
+        for entry in batch {
+            jobs.push(thread::Builder::new().spawn_scoped(scope, || run(entry)));
+        }
+        jobs.into_iter()
+            .zip(batch)
+            .map(|(job, entry)| {
+                job.map_err(|e| e.to_string())
+                    .and_then(|j| j.join().map_err(|_| "Прерван запрос Docker.".to_string())?)
+                    .map_err(|e| format!("{}. {e}", entry.original.name))
+            })
+            .collect()
+    })
 }

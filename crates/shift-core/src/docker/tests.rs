@@ -1,3 +1,5 @@
+mod batches;
+
 use super::*;
 use std::{
     fs,

@@ -12,7 +12,7 @@
 | Список Docker, только чтение | `cargo test --locked -p shift-core docker::api::tests::probe_local_inventory -- --ignored --nocapture` | Корень | Локальный Docker Desktop, Linux Engine |
 | CPU и ОЗУ Docker и WSL | `cargo test --locked -p shift-core docker::stats::tests::probe_desktop_stats -- --ignored --nocapture` | Корень | Девять опросов только для чтения, запустить отдельно от сборки |
 | Статистика через канал панели | `./scripts/smoke-panel.ps1 -DockerStats` | Корень | Релизное ядро и локальный Docker Desktop. Четыре опроса без изменения контейнеров |
-| Лимиты CPU, пауза и восстановление | `cargo test --locked -p shift-core docker::live::docker_desktop_roundtrip -- --ignored --nocapture` | Корень | Нужен уже загруженный `redis:7-alpine`. Три одноразовых контейнера с `/bin/sleep` без сети и подключений рабочих папок |
+| Лимиты CPU, пауза и восстановление | `cargo test --locked -p shift-core docker::live::docker_desktop_roundtrip -- --ignored --nocapture` | Корень | Нужен уже загруженный `redis:7-alpine`. Пять одноразовых контейнеров с `/bin/sleep` без сети и подключений рабочих папок |
 | Релизная сборка ядра | `cargo build --release --locked -p shift-core` | Корень | Доступна |
 | Трей, переключения и восстановление | `./scripts/smoke.ps1` | Корень | PowerShell 7, после сборки |
 | Группа, нагрузка и изоляция проектов | `./scripts/smoke-projects.ps1` | Корень | PowerShell 7 и Node.js, после сборки |

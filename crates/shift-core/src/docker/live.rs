@@ -73,10 +73,10 @@ impl Drop for Fixtures {
 }
 
 #[test]
-#[ignore = "creates and removes three disposable local Docker Desktop containers"]
+#[ignore = "creates and removes five disposable local Docker Desktop containers"]
 fn docker_desktop_roundtrip() {
     let mut fixtures = Fixtures(vec![]);
-    for limited in [false, true, false] {
+    for limited in [false, true, false, true, false] {
         fixtures.add(limited);
     }
     let root = std::env::temp_dir().join(format!(
@@ -88,42 +88,38 @@ fn docker_desktop_roundtrip() {
     ));
     fs::create_dir(&root).unwrap();
     let original = Desktop.inspect(&fixtures.0).unwrap();
-    let choices = fixtures
-        .0
-        .iter()
-        .enumerate()
-        .map(|(i, id)| {
-            let c = original.iter().find(|c| &c.id == id).unwrap();
-            let (mode, milli) = if i == 2 {
-                (Mode::Pause, 0)
-            } else {
-                (Mode::Cpu, 500)
-            };
-            Choice {
-                id: id.clone(),
-                started: c.started.clone(),
-                mode,
-                milli,
-            }
-        })
-        .collect::<Vec<_>>();
-    let selection = select(&original, &choices).unwrap();
     let mut manager = Manager::new(&root, false);
-    manager.choose(selection.clone()).unwrap();
-    for recover in [false, true] {
+    for (name, pauses, recover) in [
+        ("all paused", 5, false),
+        ("1 CPU total", 0, true),
+        ("mixed", 2, false),
+    ] {
+        let choices = original
+            .iter()
+            .enumerate()
+            .map(|(i, c)| Choice {
+                id: c.id.clone(),
+                started: c.started.clone(),
+                mode: if i < pauses { Mode::Pause } else { Mode::Cpu },
+                milli: if i < pauses { 0 } else { 200 },
+            })
+            .collect::<Vec<_>>();
+        let selection = select(&original, &choices).unwrap();
+        manager.choose(selection.clone()).unwrap();
         let start = Instant::now();
         manager.game().unwrap();
         let enter = start.elapsed();
         let live = Desktop.inspect(&fixtures.0).unwrap();
         assert!(selection.iter().all(|e| live.iter().any(|c| e.applied(c))));
-        assert_eq!(manager.status().pending, 3);
+        assert_eq!(live.iter().filter(|c| c.paused).count(), pauses);
+        assert_eq!(manager.status().pending, 5);
         let start = Instant::now();
         if recover {
             manager = Manager::new(&root, false);
         }
         manager.work().unwrap();
         println!(
-            "Docker game {enter:?}, restore {:?}, after restart {recover}",
+            "{name}: Docker game {enter:?}, restore {:?}, after restart {recover}",
             start.elapsed()
         );
         assert!(!manager.active());
