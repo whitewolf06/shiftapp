@@ -5,6 +5,8 @@ mod sensors;
 mod storage;
 mod temperature;
 
+pub(crate) use sensors::wsl;
+
 use crate::session::State;
 use serde::Serialize;
 use std::{

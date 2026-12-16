@@ -19,10 +19,6 @@ struct State {
 struct Fake(Arc<Mutex<State>>);
 
 impl Backend for Fake {
-    fn list(&self) -> Result<Vec<Container>, String> {
-        panic!("Profile switches must not discover new targets")
-    }
-
     fn inspect(&self, ids: &[String]) -> Result<Vec<Container>, String> {
         let mut s = self.0.lock().unwrap();
         s.reads += 1;

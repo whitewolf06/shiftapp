@@ -1,6 +1,7 @@
 //! Windows telemetry. No handles to games, WMI polling or calls into WSL.
 mod leaders;
 mod snapshot;
+pub(crate) mod wsl;
 
 use snapshot::{Process, Snapshot};
 use std::collections::HashMap;
@@ -178,7 +179,7 @@ impl Reading {
         let mut leaders = leaders::Leaders::default();
         let high = self.cpu_pct.is_some_and(|load| load >= 85.0);
         for p in processes {
-            let vm = matches_name(p.name, b"vmmemWSL") || matches_name(p.name, b"vmmemWSL.exe");
+            let vm = wsl::is_vm(p.name);
             let local = Some(p.session) == session;
             let visible = local || p.session == 0;
             let member = group.contains(&p.key);

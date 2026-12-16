@@ -27,6 +27,7 @@ pub struct Member {
 pub enum Request {
     Status,
     Containers,
+    ContainerStats,
     Docker { items: Vec<Choice> },
     Projects,
     Choose { members: Vec<Member> },
@@ -108,6 +109,10 @@ pub fn start(
                 let containers = match &request {
                     Request::Containers => {
                         docker.load(answer);
+                        continue;
+                    }
+                    Request::ContainerStats => {
+                        docker.stats(answer);
                         continue;
                     }
                     Request::Docker { items } => match docker.choose(items) {

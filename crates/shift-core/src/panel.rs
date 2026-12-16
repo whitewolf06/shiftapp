@@ -239,7 +239,9 @@ impl App {
                 answer.send(self.command(menu::REVIEW).map(|_| Value::Null));
                 return;
             }
-            Request::Status | Request::Projects | Request::Containers => unreachable!(),
+            Request::Status | Request::Projects | Request::Containers | Request::ContainerStats => {
+                unreachable!()
+            }
         };
         // Only submit when the queue was empty. The next ordered Updated
         // reply is ours even if a hotkey arrives while the worker is busy.

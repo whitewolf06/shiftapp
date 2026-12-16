@@ -7,6 +7,7 @@ mod live;
 mod manager;
 mod pipe;
 mod policy;
+pub(crate) mod stats;
 #[cfg(test)]
 mod tests;
 pub(crate) use manager::Manager;
@@ -63,13 +64,20 @@ pub(super) enum Change {
 }
 
 pub(crate) trait Backend: Sync {
-    fn list(&self) -> Result<Vec<Container>, String>;
     fn inspect(&self, ids: &[String]) -> Result<Vec<Container>, String>;
     fn apply(&self, id: &str, change: Change) -> Result<(), String>;
 }
 
-pub(crate) fn list() -> Result<Vec<Container>, String> {
-    api::Desktop.list()
+// Compose metadata is display-only. Keep it out of choices and recovery.
+#[derive(Serialize)]
+pub(crate) struct Listed {
+    #[serde(flatten)]
+    pub container: Container,
+    pub project: Option<String>,
+}
+
+pub(crate) fn list() -> Result<Vec<Listed>, String> {
+    api::inventory()
 }
 
 pub(crate) fn select(snapshot: &[Container], items: &[Choice]) -> Result<Vec<Entry>, String> {

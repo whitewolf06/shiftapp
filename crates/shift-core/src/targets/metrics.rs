@@ -17,7 +17,7 @@ use windows::{
     core::Owned,
 };
 
-pub(super) fn processors() -> u32 {
+pub(crate) fn processors() -> u32 {
     // SAFETY: ALL_PROCESSOR_GROUPS is the documented aggregate group selector.
     unsafe { GetActiveProcessorCount(ALL_PROCESSOR_GROUPS) }
 }

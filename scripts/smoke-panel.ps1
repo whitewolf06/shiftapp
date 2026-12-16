@@ -2,6 +2,7 @@
 [CmdletBinding()]
 param(
     [switch]$WithShift,
+    [switch]$DockerStats,
     [switch]$CompileOnly,
     [string]$Exe = (Join-Path $PSScriptRoot '../target/release/shift-core.exe')
 )
@@ -20,7 +21,8 @@ $library = Get-ChildItem -LiteralPath $deps -Filter 'libserde_json-*.rlib' |
 if (!$library) { throw 'Build shift-core in release mode before compiling the test client.' }
 
 # The production core launches this disposable protocol peer from its own isolated directory.
-# The peer sends only a known Node identity. It never writes the user's project inventory to disk.
+# Only the test Node may change priority. The optional Docker probe reads counters
+# without sending any choice or persisting the user's inventory.
 $source = @'
 #![windows_subsystem = "windows"]
 use serde_json::{Value, json};
@@ -109,6 +111,32 @@ fn main() {
     assert!(work["data"]["active"] == false && work["data"]["members"] == json!([id]));
     let clear = request(8, json!({"kind":"choose","members":[]}));
     assert!(clear["data"]["members"] == json!([]) && clear["data"]["pending_count"] == 0);
+    assert!(request(15, json!({"kind":"containerstats"}))["error"].is_string());
+    if fixture["docker_stats"] == true {
+        let inventory = request(16, json!({"kind":"containers"}));
+        let rows = inventory["data"].as_array().unwrap();
+        checkpoint(&dir, "counters");
+        let mut measured = false;
+        for index in 0..4 {
+            let start = std::time::Instant::now();
+            let frame = request(17 + index, json!({"kind":"containerstats"}));
+            let data = &frame["data"];
+            assert!(data["processors"].as_u64().is_some_and(|n| n > 0));
+            let items = data["items"].as_array().unwrap();
+            assert!(items.len() == rows.len());
+            for (item, row) in items.iter().zip(rows) {
+                assert!(item["id"] == row["id"] && item["started"] == row["started"]);
+                assert!(index > 0 || item["cpu"].is_null());
+                measured |= item["cpu"].is_number() && item["ram"].is_number();
+            }
+            if index < 3 {
+                thread::sleep(Duration::from_secs(2).saturating_sub(start.elapsed()));
+            }
+        }
+        assert!(rows.is_empty() || measured);
+        let state = request(21, json!({"kind":"status"}));
+        assert_eq!(state["data"]["docker"],json!({"items":[], "pending":0}));
+    }
     fs::write(dir.join("done"), b"ok").unwrap();
 }
 '@
@@ -181,7 +209,7 @@ try {
     $null = $child.SafeHandle
     $child.PriorityClass = 'Normal'
     $port = [int](Wait-TestFile 'fixture/started')
-    $fixture = @{ pid=$child.Id; creation=$child.StartTime.ToFileTimeUtc().ToString(); port=$port }
+    $fixture = @{ pid=$child.Id; creation=$child.StartTime.ToFileTimeUtc().ToString(); port=$port; docker_stats=$DockerStats.IsPresent }
     $fixture | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $state 'fixture.json') -Encoding utf8
     $arguments = @('--test-dir', ('"' + $state + '"'))
     if ($WithShift) { $arguments += '--test-shift' }
@@ -196,12 +224,23 @@ try {
         throw 'Missing tray or hotkeys. Try -WithShift.'
     }
     Send-CoreMessage 0x111 111
-    foreach ($step in 'selected','game','done') {
+    $steps = @('selected','game')
+    if ($DockerStats) { $steps += 'counters' }
+    foreach ($step in ($steps + 'done')) {
         $null = Wait-TestFile $step
         $expected = if ($step -eq 'game') { 'BelowNormal' } else { 'Normal' }
         $child.Refresh()
         if ($child.HasExited -or $child.PriorityClass -ne $expected) { throw "Wrong priority at $step." }
+        if ($step -eq 'counters') {
+            $timer = [Diagnostics.Stopwatch]::StartNew()
+            $t0 = $core.TotalProcessorTime.TotalMilliseconds
+        }
         if ($step -ne 'done') { [IO.File]::WriteAllText((Join-Path $state "$step.ack"),'ok') }
+    }
+    if ($DockerStats) {
+        $core.Refresh()
+        $cpu = 100 * ($core.TotalProcessorTime.TotalMilliseconds - $t0) / $timer.Elapsed.TotalMilliseconds / [Environment]::ProcessorCount
+        $ws = $core.WorkingSet64 / 1MB
     }
     Send-CoreMessage 0x10 0
     if (!$core.WaitForExit(5000) -or $core.ExitCode -ne 0) { throw 'Core failed to close.' }
@@ -213,6 +252,9 @@ try {
         fixture_pid = $child.Id
         priority = 'Normal -> BelowNormal -> Normal'
         verified = 'projects, PID and creation, port, memory, stale identity, choose, game, locked group, work, clear'
+    }
+    if ($DockerStats) {
+        $report.docker = @{ frames=4; core_cpu_percent=[Math]::Round($cpu,3); core_final_ws_mib=[Math]::Round($ws,2) }
     }
     $json = $report | ConvertTo-Json
     $json | Set-Content -LiteralPath (Join-Path $folder 'summary.json') -Encoding utf8

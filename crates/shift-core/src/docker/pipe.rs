@@ -135,11 +135,12 @@ impl Pipe {
     }
 }
 
-pub(super) fn exchange(mut request: &[u8]) -> Result<Vec<u8>, String> {
+pub(super) fn exchange(mut request: &[u8], limit: Option<Instant>) -> Result<Vec<u8>, String> {
     if request.is_empty() || request.len() > MAX_BYTES {
         return Err(IO_ERROR.into());
     }
-    let deadline = Instant::now() + TIMEOUT;
+    let normal = Instant::now() + TIMEOUT;
+    let deadline = normal.min(limit.unwrap_or(normal));
     let file = connect(deadline)?;
     // SAFETY: anonymous manual-reset event, no inherited handle or external name.
     let event = Owned(unsafe { CreateEventW(None, true, false, None) }.map_err(|_| IO_ERROR)?);

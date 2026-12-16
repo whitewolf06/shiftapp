@@ -2,6 +2,7 @@
 mod cwd;
 mod identity;
 mod metrics;
+pub(crate) use metrics::processors;
 
 use std::{collections::HashSet, mem::size_of, path::PathBuf, thread, time::Duration};
 use windows::{
