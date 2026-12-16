@@ -2,12 +2,13 @@
 import type { Container } from './client'
 import type { SortKey } from './containerStats'
 import type { Choice } from './docker'
-import { ArrowDown, ArrowUp, ArrowUpDown, Check, RefreshCw, Search, Undo2 } from '@lucide/vue'
+import { ArrowDown, ArrowUp, ArrowUpDown, Check, Undo2 } from '@lucide/vue'
 import { WlButton, WlCheckbox, WlInput, WlSegmented } from 'legato-ui'
 import { computed, ref, shallowRef, watch } from 'vue'
 import { getContainers } from './client'
 import { orderBy, useContainerStats } from './containerStats'
 import { available, bounds, displayLimit, matches, problem, samePlan, suggested, toChoice, toItem } from './docker'
+import DockerGroup from './DockerGroup.vue'
 import DockerSummary from './DockerSummary.vue'
 import { busy, current, game, run } from './model'
 import { memory, percent } from './selection'
@@ -25,6 +26,7 @@ const frozen = shallowRef<Map<string, number>>()
 const draft = ref<Choice[]>([])
 const saved = computed(() => current.value?.docker?.items ?? [])
 const items = computed(() => draft.value.map(toItem))
+const pauses = computed(() => draft.value.filter(d => d.mode === 'pause').length)
 const changed = computed(() => !samePlan(items.value, saved.value))
 const locked = computed(() => busy.value || game.value || loading.value)
 const rows = computed(() => containers.value.map((c) => {
@@ -34,11 +36,15 @@ const rows = computed(() => containers.value.map((c) => {
   const status = c.paused ? 'На паузе' : !c.running ? 'Остановлен' : stale ? 'Перезапущен' : 'Работает'
   return { c, status, choice, enabled, issue: choice && enabled && !game.value ? problem(c, choice) : '' }
 }))
-const visible = computed(() => {
+const filtered = computed(() => {
   const text = query.value.trim().toLowerCase()
-  const fixed = frozen.value
   return rows.value.filter(({ c }) => c.name.toLowerCase().includes(text)
     || c.project?.toLowerCase().includes(text) || c.id.startsWith(text))
+})
+const scope = computed(() => filtered.value.map(row => row.c))
+const visible = computed(() => {
+  const fixed = frozen.value
+  return filtered.value
     .map(row => ({ ...row, ...(summary.value.data.get(row.c.id) ?? { cpu: null, ram: null }) }))
     .sort(fixed ? (a, b) => (fixed.get(a.c.id) ?? Infinity) - (fixed.get(b.c.id) ?? Infinity)
       : orderBy(sort.value, ascending.value))
@@ -136,20 +142,10 @@ function apply() {
   </p>
   <div v-else class="manager">
     <DockerSummary :snapshot="snapshot" :cpu="summary.cpu" :ram="summary.ram" />
-    <div class="row spread toolbar">
-      <WlInput v-model="query" placeholder="Имя, проект или ID" aria-label="Поиск контейнеров" clearable>
-        <template #prefix>
-          <Search :size="16" />
-        </template>
-      </WlInput>
-      <span class="status" :class="{ warning: fault }" role="status" :title="fault || undefined">{{ message }}</span>
-      <WlButton variant="ghost" :disabled="loading || busy" aria-label="Обновить контейнеры" title="Обновить список контейнеров и их лимиты" @click="reload">
-        <template #icon>
-          <RefreshCw :size="16" />
-        </template>
-        Обновить
-      </WlButton>
-    </div>
+    <DockerGroup
+      v-model:query="query" v-model:draft="draft" :rows="scope" :game="game" :ready="ready"
+      :message="message" :fault="fault" :busy="loading || busy" @refresh="reload"
+    />
     <div class="surface listing" :aria-busy="loading">
       <div class="grid header">
         <button
@@ -225,7 +221,12 @@ function apply() {
     <div v-if="invalid" class="warning" role="status">
       Проверь лимиты CPU{{ query ? ' или сбрось поиск, чтобы увидеть ошибки' : '' }}.
     </div>
-    <p class="muted note">
+    <p v-if="!game && changed && draft.length" class="note muted" role="status">
+      <span v-if="draft.length > pauses">С лимитом CPU · {{ draft.length - pauses }}. </span>
+      <span v-if="pauses">На паузу · {{ pauses }}. Эти сервисы перестанут отвечать. </span>
+      Изменения вступят в силу при переходе в «Игру».
+    </p>
+    <p v-else class="muted note">
       100% CPU — один логический процессор. В таблице виден текущий лимит Docker.
       {{ game ? 'Чтобы изменить выбор, вернись в «Работу».'
         : 'ShiftApp снижает лимит только на время игры. На паузе сервис не отвечает.' }}
@@ -260,8 +261,6 @@ function apply() {
 
 <style scoped>
 .manager { display:flex; flex-direction:column; height:100%; min-height:390px; gap:14px }
-.status { margin-left:auto; color:var(--wl-text-2); font-size:12px }
-.toolbar > :first-child { width:310px }
 .listing { overflow:auto; scrollbar-width:thin; flex:1; min-height:115px }
 .grid { display:grid; grid-template-columns:minmax(0,1fr) 78px 88px 98px 285px; gap:10px; align-items:center; padding:0 16px }
 .header { position:sticky; z-index:1; top:0; min-height:37px; font-size:12px; color:var(--wl-text-2); background:var(--wl-bg-soft) }

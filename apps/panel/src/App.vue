@@ -8,7 +8,7 @@ import Diagnostics from './Diagnostics.vue'
 import Docker from './Docker.vue'
 import Mark from './Mark.vue'
 import { busy, changed, chosen, control, current, dark, draft, error, game, group, navigate, page,
-  pages, run, selected, usePanel } from './model'
+  pages, run, selected, switching, usePanel } from './model'
 import Overview from './Overview.vue'
 import Projects from './Projects.vue'
 import { root } from './selection'
@@ -109,6 +109,7 @@ onUnmounted(() => {
       <header class="row spread" data-tauri-drag-region>
         <div class="row title">
           <h1>{{ pages[page] }}</h1>
+          <span v-if="switching || current?.busy" class="muted" role="status">Применяем изменения…</span>
         </div>
         <div class="row controls">
           <button

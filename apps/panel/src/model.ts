@@ -17,6 +17,7 @@ export const chosen = computed(() => match(selected.value))
 export const checked = computed(() => match(draft.value))
 export const group = computed(() => projects.value.filter(p => p.members.some(chosen.value)))
 export const pending = ref(false)
+export const switching = ref(false)
 export const loading = ref(false)
 export const sampled = ref(false)
 export const updatedAt = ref('')
@@ -89,6 +90,7 @@ export async function run(kind: Action) {
   if (busy.value || (kind === 'choose' && (locked.value || missing.value)) || (typeof kind === 'object' && game.value))
     return
   pending.value = true
+  switching.value = kind === 'game' || kind === 'work'
   actionError.value = ''
   version++
   try {
@@ -107,6 +109,7 @@ export async function run(kind: Action) {
   }
   finally {
     pending.value = false
+    switching.value = false
   }
 }
 
