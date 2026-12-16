@@ -144,6 +144,7 @@ impl App {
             .map(|(pid, start)| json!({"pid":pid,"creation":start.to_string()}))
             .collect();
         json!({
+            "version":env!("CARGO_PKG_VERSION"),
             "active":s.active,"busy":self.pending>0,"members":members,
             "pending_count":s.pending_count,"title":s.title,"error":s.error,
             "light":self.popup.as_ref().is_some_and(Popup::light),"keys":self.tray.keys,

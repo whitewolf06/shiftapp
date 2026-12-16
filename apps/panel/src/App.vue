@@ -50,7 +50,7 @@ onUnmounted(() => {
 <template>
   <div class="window">
     <aside>
-      <Brand data-tauri-drag-region />
+      <Brand :version="current?.version" data-tauri-drag-region />
       <nav aria-label="Разделы">
         <button
           v-for="item in items" :key="item.key" class="row nav" :class="{ active: page === item.key }"

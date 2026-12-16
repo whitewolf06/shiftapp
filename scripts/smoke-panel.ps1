@@ -62,6 +62,7 @@ fn main() {
     let start = request(1, json!({"kind":"status"}));
     assert!(start["data"]["page"] == "projects" && start["data"]["members"] == json!([]));
     assert!(start["data"]["active"] == false && start["data"]["busy"] == false);
+    assert!(start["data"]["version"].as_str().is_some_and(|v| !v.is_empty()));
     let inventory = request(2, json!({"kind":"projects"}));
     let root = dir.join("fixture");
     let row = inventory["data"].as_array().unwrap().iter().find(|r|

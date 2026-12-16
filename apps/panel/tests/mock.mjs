@@ -1,5 +1,5 @@
 // This module is only injected into the browser test context. It never ships in dist.
-export function installTestClient() {
+export function installTestClient(version) {
   const member = (pid, port, cpu, ram, bytes, name = 'node.exe', eligible = true) => ({
     name, pid, creation: `13345678901234${ pid}`, parent_pid: 1234, cpu_percent: cpu, eligible,
     working_set: ram * 1e6, private_bytes: bytes * 1e6, ports: port ? [port] : [],
@@ -26,6 +26,7 @@ export function installTestClient() {
     }
   }
   const state = {
+    version,
     diagnostics,
     docker: { pending: 0, items: [] },
     active: false, busy: false, members: [], pending_count: 0, error: null, light: false, keys: [true, true, false],

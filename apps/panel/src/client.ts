@@ -78,6 +78,7 @@ interface Diagnostics {
 }
 
 export interface Status {
+  version?: string
   active: boolean
   busy: boolean
   members: Identity[]
@@ -169,6 +170,7 @@ function docker(x: unknown): x is Status['docker'] {
 
 function status(x: unknown): x is Status {
   return record(x) && typeof x.active === 'boolean' && typeof x.busy === 'boolean'
+    && (x.version === undefined || (typeof x.version === 'string' && /^\d+\.\d+\.\d+(?:[-+][\w.+-]+)?$/.test(x.version)))
     && Array.isArray(x.members) && x.members.every(identity)
     && integer(x.pending_count) && typeof x.title === 'string'
     && (x.error === null || typeof x.error === 'string') && typeof x.light === 'boolean'

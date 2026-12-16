@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdirSync } from 'node:fs'
+import { mkdirSync, readFileSync } from 'node:fs'
 import process from 'node:process'
 import { chromium, expect } from '@playwright/test'
 import { checkDiagnostics } from './diagnostics.mjs'
@@ -23,11 +23,17 @@ async function verifyPanel() {
       errors.push(`Unexpected request ${ url.href}`)
       return route.abort()
     })
-    await page.addInitScript(installTestClient)
+    const manifest = readFileSync('../../crates/shift-core/Cargo.toml', 'utf8')
+    const version = manifest.match(/^version\s*=\s*"([^"]+)"/m)?.[1]
+    assert.ok(version)
+    await page.addInitScript(installTestClient, version)
     await page.goto('http://panel.test/index.html')
     const button = name => page.getByRole('button', { name, exact: true }).first()
     const check = name => page.getByRole('checkbox', { name: `Выбрать ${ name}`, exact: true })
     const capture = async name => {
+      const badge = page.getByTestId('core-version')
+      await expect(badge).toHaveText(`v${version}`)
+      await expect(badge).toBeInViewport({ ratio: 1 })
       await page.mouse.move(0, 0)
       await page.evaluate(() => document.fonts.ready)
       const clipping = await page.evaluate(() => [...document.querySelectorAll('.listing, main, .grid, aside, .toolbar, .diagnostics .surface')]
