@@ -1,0 +1,83 @@
+use crate::{
+    App, menu,
+    popup::{Item, Popup},
+    session::Action,
+    window,
+    worker::Command,
+};
+impl App {
+    pub(super) fn command(&mut self, id: usize) -> Result<(), String> {
+        let action = match id {
+            menu::DASHBOARD | menu::PROJECTS => {
+                let page = if id == menu::PROJECTS {
+                    "projects"
+                } else {
+                    "overview"
+                };
+                if let Some(p) = &self.popup {
+                    p.opening();
+                }
+                if let Err(error) = self.panel.open(&self.config, self.hwnd, page) {
+                    if let Some(p) = &self.popup {
+                        p.finish_opening();
+                    }
+                    if !self.config.test {
+                        window::error(&error);
+                    }
+                    self.state.error = Some(error);
+                    return self.refresh();
+                }
+                if !self.panel.loading()
+                    && let Some(p) = &self.popup
+                {
+                    p.finish_opening();
+                }
+                return Ok(());
+            }
+            menu::THEME => {
+                if let Some(panel) = &mut self.popup
+                    && let Err(e) = panel.switch_theme()
+                {
+                    self.state.error = Some(e);
+                    return self.refresh();
+                }
+                return Ok(());
+            }
+            menu::WORK => Action::Work,
+            menu::GAME => Action::Game,
+            menu::TOGGLE => Action::Toggle,
+            menu::DEMO => Action::Demo,
+            menu::CLEAR => Action::Clear,
+            menu::EXIT => Action::Exit,
+            menu::PICK => return self.send(Command::List),
+            menu::REVIEW => return self.send(Command::Review),
+            _ => return Ok(()),
+        };
+        self.send(Command::Apply(action))
+    }
+
+    pub(super) fn panel_action(&mut self) -> Result<(), String> {
+        let Some(item) = self.popup.as_ref().and_then(Popup::take) else {
+            return Ok(());
+        };
+        if self.exiting || self.pending > 0 {
+            return Ok(());
+        }
+        let cmd = match item {
+            Item::Work => menu::WORK,
+            Item::Game if self.state.target.is_some() => menu::GAME,
+            Item::Projects => menu::DASHBOARD,
+            Item::Review => menu::REVIEW,
+            Item::Group => menu::PROJECTS,
+            Item::More => menu::open(
+                self.hwnd,
+                &self.state,
+                &self.tray,
+                self.popup.as_ref().map(Popup::light),
+            )?,
+            Item::Exit => menu::EXIT,
+            _ => return Ok(()),
+        };
+        self.command(cmd)
+    }
+}

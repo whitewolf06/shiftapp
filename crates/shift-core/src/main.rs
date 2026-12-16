@@ -1,9 +1,11 @@
 #![windows_subsystem = "windows"]
 mod approval;
+mod commands;
 mod config;
 mod forgotten;
 mod icons;
 mod menu;
+mod panel;
 mod popup;
 mod projects;
 mod session;
@@ -14,7 +16,7 @@ mod window;
 mod worker;
 
 use config::Config;
-use popup::{Item, Popup};
+use popup::Popup;
 use session::{Action, Session, State};
 use tray::Tray;
 use windows::Win32::{
@@ -72,6 +74,7 @@ struct App {
     hwnd: HWND,
     tray: Tray,
     popup: Option<Popup>,
+    panel: panel::Panel,
     worker: Worker,
     state: State,
     sequence: u64,
@@ -93,6 +96,7 @@ fn run(config: Config) -> Result<(), String> {
     let worker = Worker::start(session, window.0.0 as isize)?;
     let popup = Popup::create(window.0, &config);
     let mut app = App {
+        panel: panel::Panel::default(),
         popup,
         config,
         hwnd: window.0,
@@ -155,55 +159,6 @@ impl App {
         Ok(())
     }
 
-    fn command(&mut self, id: usize) -> Result<(), String> {
-        let action = match id {
-            menu::THEME => {
-                if let Some(panel) = &mut self.popup
-                    && let Err(e) = panel.switch_theme()
-                {
-                    self.state.error = Some(e);
-                    return self.refresh();
-                }
-                return Ok(());
-            }
-            menu::WORK => Action::Work,
-            menu::GAME => Action::Game,
-            menu::TOGGLE => Action::Toggle,
-            menu::DEMO => Action::Demo,
-            menu::CLEAR => Action::Clear,
-            menu::EXIT => Action::Exit,
-            menu::PICK => return self.send(Command::List),
-            menu::REVIEW => return self.send(Command::Review),
-            _ => return Ok(()),
-        };
-        self.send(Command::Apply(action))
-    }
-
-    fn panel_action(&mut self) -> Result<(), String> {
-        let Some(item) = self.popup.as_ref().and_then(Popup::take) else {
-            return Ok(());
-        };
-        if self.exiting || self.pending > 0 {
-            return Ok(());
-        }
-        let cmd = match item {
-            Item::Work => menu::WORK,
-            Item::Game if self.state.target.is_some() => menu::GAME,
-            Item::Projects => menu::PICK,
-            Item::Review => menu::REVIEW,
-            Item::Group => menu::group(self.hwnd, &self.state)?,
-            Item::More => menu::open(
-                self.hwnd,
-                &self.state,
-                &self.tray,
-                self.popup.as_ref().map(Popup::light),
-            )?,
-            Item::Exit => menu::EXIT,
-            _ => return Ok(()),
-        };
-        self.command(cmd)
-    }
-
     fn handle(&mut self, msg: &MSG) -> Result<bool, String> {
         match msg.message {
             window::REPLY => {
@@ -214,6 +169,7 @@ impl App {
                 match reply {
                     Reply::Updated(state) => {
                         self.state = state;
+                        self.ui_complete();
                         self.sequence += 1;
                         if self.state.closing {
                             if !self.config.test
@@ -255,6 +211,7 @@ impl App {
                 self.tray.install()?;
                 self.refresh()?;
             }
+            window::UI_REQUEST => self.ui_request(),
             window::PANEL_ACTION => self.panel_action()?,
             // Only isolated automation accepts WM_COMMAND. A production action
             // comes from the popup's internal slot or the native menu result.

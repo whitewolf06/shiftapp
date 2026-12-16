@@ -21,6 +21,7 @@ pub(super) struct View {
     pub light: bool,
     pub active: bool,
     pub busy: bool,
+    pub opening: bool,
     pub count: usize,
     pub status: String,
     pub cpu: Option<u32>,
@@ -43,7 +44,7 @@ impl View {
         } else if let Some(pid) = state.completed {
             format!("Сервер с PID {pid} завершён")
         } else if self.count == 0 {
-            "Выбери процессы в разделе «Проекты»".into()
+            "Выбери процессы в «Игровой группе»".into()
         } else {
             "Исходные приоритеты".into()
         };

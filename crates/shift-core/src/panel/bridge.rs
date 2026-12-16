@@ -1,0 +1,154 @@
+//! The panel inherits exactly two private streams. No listener, port or shared file.
+use super::inventory::Catalog;
+use crate::{projects::Selection, window};
+use serde::Deserialize;
+use serde_json::{Value, json};
+use std::{
+    io::{BufRead, BufReader, Read, Write},
+    process::{ChildStdin, ChildStdout},
+    sync::{
+        Arc,
+        mpsc::{self, Receiver, Sender},
+    },
+    thread,
+    time::Instant,
+};
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Member {
+    pub pid: u32,
+    pub creation: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(tag = "kind", rename_all = "lowercase", deny_unknown_fields)]
+pub enum Request {
+    Status,
+    Projects,
+    Choose { members: Vec<Member> },
+    Work,
+    Game,
+    Review,
+    Theme,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Envelope {
+    v: u32,
+    id: u64,
+    request: Request,
+}
+
+pub struct Answer {
+    id: u64,
+    tx: Sender<Value>,
+}
+impl Answer {
+    pub fn send(self, result: Result<Value, String>) {
+        let mut reply = json!({"v":1,"id":self.id});
+        match result {
+            Ok(data) => reply["data"] = data,
+            Err(error) => reply["error"] = Value::String(error),
+        }
+        let _ = self.tx.send(reply);
+    }
+}
+
+pub struct Message {
+    pub request: Request,
+    pub selection: Option<Selection>,
+    pub answer: Answer,
+    pub sent: Instant,
+}
+
+pub fn start(
+    input: ChildStdout,
+    mut output: ChildStdin,
+    address: isize,
+) -> std::io::Result<Receiver<Message>> {
+    let (calls, rx) = mpsc::channel();
+    let (tx, replies) = mpsc::channel::<Value>();
+    thread::Builder::new()
+        .name("panel-output".into())
+        .spawn(move || {
+            for reply in replies {
+                if writeln!(output, "{reply}").is_err() {
+                    break;
+                }
+            }
+        })?;
+    thread::Builder::new()
+        .name("panel-input".into())
+        .spawn(move || {
+            let mut input = BufReader::new(input);
+            let catalog = Arc::new(Catalog::default());
+            loop {
+                let mut line = String::new();
+                if !matches!((&mut input).take(256*1024).read_line(&mut line), Ok(n) if n>0)
+                    || !line.ends_with('\n')
+                {
+                    break;
+                }
+                let Ok(Envelope { v: 1, id, request }) = serde_json::from_str(&line) else {
+                    continue;
+                };
+                let answer = Answer { id, tx: tx.clone() };
+                let selection = match &request {
+                    Request::Projects => {
+                        catalog.load(answer);
+                        continue;
+                    }
+                    Request::Choose { members } if !members.is_empty() => match catalog
+                        .selection(members)
+                    {
+                        Some(s) => Some(s),
+                        None => {
+                            answer.send(Err(
+                                "Состав процессов изменился. Обнови список и проверь выбор.".into(),
+                            ));
+                            continue;
+                        }
+                    },
+                    _ => None,
+                };
+                if calls
+                    .send(Message {
+                        request,
+                        selection,
+                        answer,
+                        sent: Instant::now(),
+                    })
+                    .is_err()
+                    || !window::notify(address, window::UI_REQUEST)
+                {
+                    break;
+                }
+            }
+            drop(calls);
+            window::notify(address, window::UI_REQUEST);
+        })?;
+    Ok(rx)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn accept_only_panel_commands_and_decimal_identity_strings() {
+        assert!(
+            serde_json::from_str::<Request>(
+                r#"{"kind":"choose","members":[{"pid":7,"creation":"134216130449999999"}]}"#
+            )
+            .is_ok()
+        );
+        for text in [
+            r#"{"kind":"choose","members":[{"pid":7,"creation":134216130449999999}]}"#,
+            r#"{"kind":"terminate","pid":55}"#,
+            r#"{"kind":"exit"}"#,
+        ] {
+            assert!(serde_json::from_str::<Request>(text).is_err());
+        }
+    }
+}

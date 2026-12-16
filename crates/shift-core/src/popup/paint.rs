@@ -170,14 +170,19 @@ impl Frame<'_> {
         t.label("ShiftApp", [53, 255, 32], p.text, Title)?;
         t.label("Работа", [89, 166, 88], self.segment(Item::Work), Numeric)?;
         t.label("Игра", [250, 319, 88], self.segment(Item::Game), Numeric)?;
-        t.label(&v.status, [36, 333, 133], p.muted, Hint)?;
+        let message = if v.opening && !v.busy {
+            "Открываем ShiftApp…"
+        } else {
+            &v.status
+        };
+        t.label(message, [36, 333, 133], p.muted, Hint)?;
         for (x, name, reading) in [(22, "CPU", v.cpu), (189, "ОЗУ", v.ram)] {
             t.label(name, [x + 21, x + 84, 168], p.muted, Hint)?;
             let value = reading.map_or_else(|| "—".to_owned(), |n| format!("{}%", n.min(100)));
             t.label(&value, [x + 142, x + 84, 168], p.text, Numeric)?;
         }
         t.label(
-            "Проекты и нагрузка",
+            "Открыть ShiftApp",
             [51, 307, 231],
             self.ink(Item::Projects, p.text),
             Body,

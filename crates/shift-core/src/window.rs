@@ -13,6 +13,7 @@ pub const CLOSE: u32 = WM_APP + 3;
 pub const EXPLORER: u32 = WM_APP + 4;
 pub const TRAY_EVENT: u32 = WM_APP + 5;
 pub const PANEL_ACTION: u32 = WM_APP + 6;
+pub const UI_REQUEST: u32 = WM_APP + 7;
 static TASKBAR: AtomicU32 = AtomicU32::new(0);
 
 unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
@@ -109,8 +110,12 @@ impl Drop for Window {
 }
 
 pub fn wake(address: isize) -> bool {
+    notify(address, REPLY)
+}
+
+pub fn notify(address: isize, message: u32) -> bool {
     // SAFETY: worker only posts a signal. No pointers are transferred.
-    unsafe { PostMessageW(Some(HWND(address as *mut _)), REPLY, WPARAM(0), LPARAM(0)).is_ok() }
+    unsafe { PostMessageW(Some(HWND(address as *mut _)), message, WPARAM(0), LPARAM(0)).is_ok() }
 }
 
 pub fn error(text: &str) {

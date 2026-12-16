@@ -1,0 +1,20 @@
+[workspace]
+resolver = "3"
+
+[package]
+name = "shift-ui"
+version = "0.5.0"
+edition = "2024"
+publish = false
+
+[build-dependencies]
+tauri-build = "2.6.3"
+
+[dependencies]
+tauri = { version = "2.11.5", default-features = false, features = ["wry", "custom-protocol"] }
+serde_json = "1"
+windows = { version = "0.62.2", features = ["Win32_UI_WindowsAndMessaging", "Win32_Security", "Win32_System_JobObjects", "Win32_System_Threading"] }
+
+[profile.release]
+strip = true
+opt-level = 2

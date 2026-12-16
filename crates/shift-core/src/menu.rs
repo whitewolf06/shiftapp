@@ -23,6 +23,8 @@ pub const PICK: usize = 106;
 pub const CLEAR: usize = 107;
 pub const REVIEW: usize = 108;
 pub const THEME: usize = 109;
+pub const DASHBOARD: usize = 110;
+pub const PROJECTS: usize = 111;
 struct Popup(HMENU);
 impl Popup {
     fn new() -> Result<Self, String> {
@@ -87,25 +89,6 @@ pub fn open(hwnd: HWND, state: &State, tray: &Tray, light: Option<bool>) -> Resu
     build(state, |id| tray.key(id), light)?.show(hwnd)
 }
 
-pub fn group(hwnd: HWND, state: &State) -> Result<usize, String> {
-    let menu = Popup::new()?;
-    menu.add(0, &state.title, MF_GRAYED)?;
-    for &(pid, _) in &state.members {
-        menu.add(0, &format!("PID {pid}"), MF_GRAYED)?;
-    }
-    menu.blank()?;
-    if state.active {
-        menu.add(WORK, "Вернуться к работе", MF_STRING)?;
-    } else {
-        menu.add(PICK, "Выбрать проекты и процессы…", MF_STRING)?;
-        if state.target.is_some() {
-            menu.add(CLEAR, "Сбросить выбор", MF_STRING)?;
-        }
-        menu.add(DEMO, "Запустить тестовый процесс", MF_STRING)?;
-    }
-    menu.show(hwnd)
-}
-
 fn build(
     state: &State,
     key: impl Fn(i32) -> &'static str,
@@ -147,7 +130,9 @@ fn build(
         has_target,
     )?;
     menu.blank()?;
-    menu.add(PICK, "Рабочие проекты и нагрузка…", MF_STRING)?;
+    menu.add(DASHBOARD, "Открыть ShiftApp", MF_STRING)?;
+    menu.add(PROJECTS, "Игровая группа…", MF_STRING)?;
+    menu.add(PICK, "Системный список проектов…", MF_STRING)?;
     menu.add(REVIEW, "Проверить забытые серверы…", MF_STRING)?;
     if state.target.is_some() {
         menu.add(CLEAR, "Сбросить выбор", enabled)?;

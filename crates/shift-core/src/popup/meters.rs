@@ -8,7 +8,8 @@ use windows::Win32::{
 };
 
 #[derive(Default)]
-pub(super) struct Meters {
+pub(crate) struct Meters {
+    total: Option<u64>,
     previous: Option<Times>,
 }
 
@@ -20,7 +21,11 @@ struct Times {
 }
 
 impl Meters {
-    pub(super) fn sample(&mut self) -> (Option<u32>, Option<u32>) {
+    pub(crate) fn total_ram(&self) -> Option<u64> {
+        self.total
+    }
+
+    pub(crate) fn sample(&mut self) -> (Option<u32>, Option<u32>) {
         let cpu = self.update(times());
         let mut memory = MEMORYSTATUSEX {
             dwLength: size_of::<MEMORYSTATUSEX>() as u32,
@@ -30,6 +35,7 @@ impl Meters {
         let ram = unsafe { GlobalMemoryStatusEx(&mut memory) }
             .ok()
             .and_then(|()| used(memory.ullTotalPhys, memory.ullAvailPhys));
+        self.total = ram.map(|_| memory.ullTotalPhys);
         (cpu, ram)
     }
 

@@ -51,7 +51,7 @@ fn activate(hwnd: HWND, item: Item) {
     })
     .flatten();
     if let Some(owner) = owner {
-        if !matches!(item, Item::Work | Item::Game) {
+        if !matches!(item, Item::Work | Item::Game | Item::Projects | Item::Group) {
             hide(hwnd)
         }
         // SAFETY: only notify the hidden owner. No pointer or command ID crosses the queue.

@@ -1,0 +1,240 @@
+//! On-demand companion. Only the core can change the profile or selection.
+mod bridge;
+mod inventory;
+
+use crate::{
+    App, Config, menu,
+    popup::{Meters, Popup},
+    session::Action,
+    worker::Command,
+};
+use bridge::{Answer, Message, Request};
+use serde_json::{Value, json};
+use std::{
+    process::{Child, Command as Process, Stdio},
+    sync::mpsc::Receiver,
+    time::Duration,
+};
+use windows::Win32::{
+    Foundation::{HWND, LPARAM},
+    UI::WindowsAndMessaging::*,
+};
+
+struct Connection {
+    child: Child,
+    inbox: Receiver<Message>,
+    page: &'static str,
+    navigation: u64,
+    ready: bool,
+    meters: Meters,
+    reply: Option<Answer>,
+}
+
+#[derive(Default)]
+pub(crate) struct Panel {
+    generation: u64,
+    connection: Option<Connection>,
+}
+
+impl Panel {
+    pub fn loading(&self) -> bool {
+        self.connection.as_ref().is_some_and(|conn| !conn.ready)
+    }
+    pub fn open(&mut self, config: &Config, owner: HWND, page: &'static str) -> Result<(), String> {
+        if let Some(conn) = &mut self.connection
+            && matches!(conn.child.try_wait(), Ok(None))
+        {
+            conn.page = page;
+            conn.navigation += 1;
+            // A previous panel may still be flushing its profile after its
+            // window has closed. Do not lose a rapid reopen in that interval.
+            if !conn.ready || config.test || focus(conn.child.id()) {
+                return Ok(());
+            }
+        }
+        self.connection = None;
+        self.generation += 1;
+        let path = std::env::current_exe()
+            .map_err(|e| e.to_string())?
+            .with_file_name("shift-ui.exe");
+        let mut cmd = Process::new(path);
+        cmd.stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .env("SHIFTAPP_PANEL_DIR", &config.dir)
+            // The panel uses only packaged content and small two-dimensional charts.
+            // This setting is scoped to its embedded runtime, never the user's browser.
+            .env("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS","--disable-gpu --disable-background-networking --no-first-run --disable-sync --disable-extensions")
+            .env_remove("SHIFTAPP_PANEL_TEST")
+            .env_remove("WEBVIEW2_USER_DATA_FOLDER");
+        if config.test {
+            cmd.env("SHIFTAPP_PANEL_TEST", self.generation.to_string());
+            let log = std::fs::File::create(
+                config
+                    .dir
+                    .join(format!("panel-stderr-{}.txt", self.generation)),
+            )
+            .map_err(|e| e.to_string())?;
+            cmd.stderr(log);
+        }
+        let mut child = cmd
+            .spawn()
+            .map_err(|e| format!("Проверь, что shift-ui.exe лежит рядом с ShiftApp. {e}"))?;
+        if config.test {
+            let _ = std::fs::write(
+                config
+                    .dir
+                    .join(format!("panel-start-{}.txt", self.generation)),
+                child.id().to_string(),
+            );
+        }
+        let inbox = bridge::start(
+            child.stdout.take().unwrap(),
+            child.stdin.take().unwrap(),
+            owner.0 as isize,
+        )
+        .map_err(|e| format!("Не удалось связаться с панелью. {e}"))?;
+        self.connection = Some(Connection {
+            child,
+            inbox,
+            page,
+            navigation: 1,
+            ready: false,
+            meters: Meters::default(),
+            reply: None,
+        });
+        Ok(())
+    }
+}
+
+fn focus(pid: u32) -> bool {
+    unsafe extern "system" fn visit(hwnd: HWND, id: LPARAM) -> windows::core::BOOL {
+        // SAFETY: the handle is from this enumeration. Only show our child's own top-level window.
+        unsafe {
+            let mut owner = 0;
+            GetWindowThreadProcessId(hwnd, Some(&mut owner));
+            if owner == id.0 as u32
+                && IsWindowVisible(hwnd).as_bool()
+                && GetWindow(hwnd, GW_OWNER).is_err()
+            {
+                if IsIconic(hwnd).as_bool() {
+                    let _ = ShowWindowAsync(hwnd, SW_RESTORE);
+                }
+                let _ = SetForegroundWindow(hwnd);
+                return false.into();
+            }
+            true.into()
+        }
+    }
+    // SAFETY: pass only a PID, never a pointer. No data outlives enumeration.
+    unsafe { EnumWindows(Some(visit), LPARAM(pid as isize)).is_err() }
+}
+
+impl App {
+    fn ui_state(&mut self) -> Value {
+        let Some(conn) = self.panel.connection.as_mut() else {
+            return Value::Null;
+        };
+        let (cpu, ram) = conn.meters.sample();
+        let s = &self.state;
+        let members: Vec<_> = s
+            .members
+            .iter()
+            .map(|(pid, start)| json!({"pid":pid,"creation":start.to_string()}))
+            .collect();
+        json!({
+            "active":s.active,"busy":self.pending>0,"members":members,
+            "pending_count":s.pending_count,"title":s.title,"error":s.error,
+            "light":self.popup.as_ref().is_some_and(Popup::light),"keys":self.tray.keys,
+            "cpu":cpu,"ram":ram,"total_ram":conn.meters.total_ram(),
+            "page":conn.page,"navigation":conn.navigation
+        })
+    }
+
+    fn ui_disconnected(&mut self) {
+        let starting = self.panel.loading();
+        self.panel.connection = None;
+        if starting && !self.exiting {
+            if let Some(p) = &self.popup {
+                p.finish_opening();
+            }
+            if !self.config.test {
+                crate::window::error(
+                    "Не удалось открыть панель ShiftApp. Проверь WebView2. Список проектов доступен в меню «…».",
+                );
+            }
+        }
+    }
+    pub fn ui_request(&mut self) {
+        let Some(connection) = self.panel.connection.as_ref() else {
+            return;
+        };
+        let Message {
+            request,
+            selection,
+            answer,
+            sent,
+        } = match connection.inbox.try_recv() {
+            Ok(message) => message,
+            Err(std::sync::mpsc::TryRecvError::Empty) => return,
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => return self.ui_disconnected(),
+        };
+        if self.exiting || sent.elapsed() > Duration::from_secs(10) {
+            answer.send(Err("Команда устарела. Проверь режим в трее.".into()));
+            return;
+        }
+        if matches!(request, Request::Status) {
+            if self.panel.loading() {
+                self.panel.connection.as_mut().unwrap().ready = true;
+                if let Some(p) = &self.popup {
+                    p.finish_opening();
+                }
+            }
+            answer.send(Ok(self.ui_state()));
+            return;
+        }
+        if self.pending != 0 {
+            answer.send(Err("Дождись завершения предыдущей команды.".into()));
+            return;
+        }
+        let action = match request {
+            Request::Choose { .. } => match selection {
+                Some(group) => Action::Choose(group),
+                None => Action::Clear,
+            },
+            Request::Work => Action::Work,
+            Request::Game => Action::Game,
+            Request::Theme => {
+                let result = self
+                    .popup
+                    .as_mut()
+                    .ok_or_else(|| "Меню недоступно.".to_string())
+                    .and_then(|p| p.switch_theme())
+                    .map(|_| self.ui_state());
+                answer.send(result);
+                return;
+            }
+            Request::Review => {
+                answer.send(self.command(menu::REVIEW).map(|_| Value::Null));
+                return;
+            }
+            Request::Status | Request::Projects => unreachable!(),
+        };
+        // Only submit when the queue was empty. The next ordered Updated
+        // reply is ours even if a hotkey arrives while the worker is busy.
+        match self.send(Command::Apply(action)) {
+            Ok(()) => self.panel.connection.as_mut().unwrap().reply = Some(answer),
+            Err(e) => answer.send(Err(e)),
+        }
+    }
+
+    pub fn ui_complete(&mut self) {
+        if let Some(reply) = self.panel.connection.as_mut().and_then(|c| c.reply.take()) {
+            if let Some(err) = self.state.error.clone() {
+                reply.send(Err(err))
+            } else {
+                reply.send(Ok(self.ui_state()))
+            }
+        }
+    }
+}

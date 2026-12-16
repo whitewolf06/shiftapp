@@ -1,0 +1,47 @@
+#requires -Version 7.0
+[CmdletBinding()]
+param([switch]$Offline, [switch]$PackageOnly)
+Set-StrictMode -Version Latest
+$ErrorActionPreference='Stop'
+$root=Split-Path -Parent $PSScriptRoot
+Push-Location -LiteralPath $root
+try {
+    $tauri='apps/panel/src-tauri'
+    $version=(Get-Content -Raw -LiteralPath "$tauri/tauri.conf.json" | ConvertFrom-Json).version
+    if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'Invalid version.' }
+    foreach ($manifest in @('crates/shift-core/Cargo.toml', "$tauri/Cargo.toml")) {
+        if (!(Get-Content -LiteralPath $manifest).Contains('version = "' + $version + '"')) {
+            throw "Version mismatch in $manifest"
+        }
+    }
+    if (!$PackageOnly) {
+        $options = if ($Offline) { @('--offline') } else { @() }
+        & pnpm --dir apps/panel install --frozen-lockfile @options
+        if ($LASTEXITCODE) { throw 'Could not install panel dependencies.' }
+        & pnpm --dir apps/panel build
+        if ($LASTEXITCODE) { throw 'Could not build the panel assets.' }
+        & cargo build --release --locked -p shift-core @options
+        if ($LASTEXITCODE) { throw 'Could not build the tray.' }
+        & cargo build --manifest-path "$tauri/Cargo.toml" --release --locked @options
+        if ($LASTEXITCODE) { throw 'Could not build the panel host.' }
+    }
+    $folder=Join-Path $root "target/portable/$version"
+    $null=[IO.Directory]::CreateDirectory("$folder/licenses")
+    function Copy-ReleasePart([string]$Source,[string]$Destination) {
+        $hash=(Get-FileHash -LiteralPath $Source).Hash
+        if (!(Test-Path -LiteralPath $Destination) -or (Get-FileHash -LiteralPath $Destination).Hash -ne $hash) {
+            Copy-Item -LiteralPath $Source -Destination $Destination
+        }
+        if ((Get-FileHash -LiteralPath $Destination).Hash -ne $hash) {throw "Copy failed: $Destination"}
+    }
+    Copy-ReleasePart "$tauri/target/release/shift-ui.exe" 'target/release/shift-ui.exe'
+    Copy-ReleasePart 'target/release/shift-core.exe' "$folder/ShiftApp.exe"
+    Copy-ReleasePart 'target/release/shift-ui.exe' "$folder/shift-ui.exe"
+    foreach ($name in 'OFL.txt','Onest-OFL.txt','FONTLOG.txt') {
+        Copy-ReleasePart "crates/shift-core/assets/fonts/$name" "$folder/licenses/$name"
+    }
+    Copy-ReleasePart 'apps/panel/dist/licenses.txt' "$folder/licenses/panel.txt"
+    $zip=Join-Path $root "target/portable/ShiftApp-$version-windows-x64.zip"
+    Compress-Archive -LiteralPath "$folder/ShiftApp.exe","$folder/shift-ui.exe","$folder/licenses" -DestinationPath $zip -Force
+    Write-Output $zip
+} finally { Pop-Location }

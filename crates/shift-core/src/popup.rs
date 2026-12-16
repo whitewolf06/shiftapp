@@ -8,7 +8,7 @@ mod theme;
 mod view;
 
 use crate::{session::State, window};
-use meters::Meters;
+pub(crate) use meters::Meters;
 use std::cell::RefCell;
 pub(crate) use view::Item;
 use view::View;
@@ -201,6 +201,26 @@ impl Popup {
         }) == Some(true)
         {
             events::redraw(self.hwnd);
+        }
+    }
+
+    pub fn opening(&self) {
+        if with_surface(|s| {
+            s.view.opening = s.visible;
+            s.visible
+        }) == Some(true)
+        {
+            events::redraw(self.hwnd);
+            // SAFETY: let the user see the pending state before CreateProcessW.
+            unsafe {
+                let _ = UpdateWindow(self.hwnd);
+            }
+        }
+    }
+
+    pub fn finish_opening(&self) {
+        if with_surface(|s| s.view.opening) == Some(true) {
+            self.close()
         }
     }
 
