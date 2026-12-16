@@ -14,11 +14,11 @@
 | Группа, нагрузка и изоляция проектов | `./scripts/smoke-projects.ps1` | Корень | PowerShell 7 и Node.js, после сборки |
 | Скорость и расход ресурсов меню | `./scripts/measure-tray.ps1 -Cycles 50 -OpenSeconds 30` | Корень | PowerShell 7, после сборки |
 | Пять минут в фоне | `./scripts/measure-idle.ps1` | Корень | После сборки |
-| Код и типы панели | `pnpm lint`, `pnpm typecheck` | `apps/panel` | План, нужны ESLint и vue-tsc |
-| Компоненты и сценарии панели | `pnpm test:unit`, `pnpm test:e2e` | `apps/panel` | План, нужны Vitest, Vue Test Utils и Playwright |
+| Код и типы панели | `pnpm lint`, `pnpm typecheck` | `apps/panel` | После `pnpm install --frozen-lockfile` |
+| Компоненты и сценарии панели | `pnpm test:unit`, `pnpm build`, `pnpm test:e2e` | `apps/panel` | Vitest и Chromium для Playwright |
 | Сборка панели | `pnpm build`, `pnpm tauri build` | `apps/panel` | План, нужны Vite и Tauri CLI |
 
-Тест `wait_for_parent` помечен `ignored`. Его запускают другие тесты как отдельный процесс для проверки приоритета. Для будущей панели дополнительно нужны Node.js, pnpm и WebView2.
+Тест `wait_for_parent` помечен `ignored`. Его запускают другие тесты как отдельный процесс для проверки приоритета. Для [панели](../apps/panel/src/App.vue) нужны Node.js, pnpm и WebView2. Браузерные тесты используют отдельный клиент с примерами данных. Снимки хранятся в `target/panel` и не содержат данных с рабочего компьютера.
 
 Скрипты запускай по очереди. Если уже работает ShiftApp, добавь `-WithShift` к команде. Тестовая копия зарегистрирует сочетания с дополнительной клавишей Shift. Каждый сценарий использует отдельную папку `--test-dir`, проверяет значок и три сочетания, завершает только собственные процессы. Отчёты с SHA-256 сборки остаются в `target/smoke`, `target/smoke-projects`, `target/tray` и `target/bench`.
 

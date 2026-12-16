@@ -1,0 +1,111 @@
+import assert from 'node:assert/strict'
+import { mkdirSync } from 'node:fs'
+import process from 'node:process'
+import { chromium, expect } from '@playwright/test'
+import { installTestClient } from './mock.mjs'
+
+async function verifyPanel() {
+  const output = '../../target/panel/'
+  mkdirSync(output, { recursive: true })
+  const browser = await chromium.launch({ headless: true, args: ['--disable-lcd-text'] })
+  try {
+    const errors = []
+    const page = await browser.newPage({ viewport: { width: 1144, height: 808 }, reducedMotion: 'reduce' })
+    page.setDefaultTimeout(5000)
+    page.on('pageerror', e => errors.push(e.message))
+    page.on('console', msg => { if (msg.type() === 'error') errors.push(msg.text().slice(0, 140)) })
+    await page.route('**/*', route => {
+      const url = new URL(route.request().url())
+      if (url.origin === 'http://panel.test' && /^\/(?:index\.html|assets\/[\w.-]+)$/.test(url.pathname))
+        return route.fulfill({ path: `dist${ url.pathname}` })
+      errors.push(`Unexpected request ${ url.href}`)
+      return route.abort()
+    })
+    await page.addInitScript(installTestClient)
+    await page.goto('http://panel.test/index.html')
+    const button = name => page.getByRole('button', { name, exact: true }).first()
+    const check = name => page.getByRole('checkbox', { name: `Выбрать ${ name}`, exact: true })
+    const capture = async name => {
+      await page.mouse.move(0, 0)
+      await page.evaluate(() => document.fonts.ready)
+      const clipping = await page.evaluate(() => [...document.querySelectorAll('.listing, main, .grid, aside, .toolbar')]
+        .filter(el => el.scrollWidth > el.clientWidth + 1).map(el => el.className))
+      assert.deepEqual(clipping, [])
+      await page.screenshot({ path: `${output + name  }.png` })
+    }
+    await page.waitForFunction(() => window.fixture.actions.includes('loaded'))
+    assert.deepEqual(await page.evaluate(() => window.fixture.actions.filter(k => k !== 'status')),
+      ['painted', 'projects', 'loaded'])
+    assert.equal(await page.evaluate(() => document.fonts.check('14px "Legato Sans Core"')), true)
+    await page.getByTestId('projects').click()
+    await expect(check('Проект не определён')).toBeDisabled()
+    await check('whiteui').first().click()
+    await page.getByTestId('expand-8124').click()
+    assert.equal(await page.getByTestId('process-9912').evaluate(el => el.tagName), 'LABEL')
+    await page.getByTestId('process-9912').click()
+    await check('whitelife').click()
+    await capture('projects')
+    await page.getByTestId('apply').click()
+    await expect(page.getByTestId('game')).toBeVisible()
+    assert.deepEqual(await page.evaluate(() => window.fixture.state.members.map(m => m.pid)), [8124, 9021, 9022])
+    assert.equal(await page.evaluate(() => window.fixture.state.members[0].creation), '133456789012348124')
+    await page.waitForFunction(() => window.fixture.actions.filter(kind => kind === 'status').length >= 13, null, { timeout: 20_000 })
+    await capture('overview')
+    await page.getByTestId('game').click()
+    await expect(page.getByText('К восстановлению · 3 процесса')).toBeVisible()
+    await capture('game')
+    await page.getByTestId('projects').click()
+    await expect(check('whitelife')).toBeDisabled()
+    await button('Вернуться к работе').click()
+    await expect(check('whitelife')).toBeEnabled()
+    const search = page.getByRole('textbox').first()
+    await search.fill('8081')
+    await expect(check('PID 5678')).toBeDisabled()
+    await expect(check('PID 8124')).toHaveCount(0)
+    await search.fill('8124')
+    await expect(check('PID 8124')).toBeChecked()
+    await page.evaluate(() => { window.fixture.list[0].members[0].creation = '133456789012348125' })
+    await button('Обновить список проектов').click()
+    await expect(check('PID 8124')).not.toBeChecked()
+    await expect(page.getByTestId('apply')).toBeDisabled()
+    await button('Убрать из группы').click()
+    await page.getByTestId('apply').click()
+    await expect(page.getByTestId('game')).toBeVisible()
+    assert.deepEqual(await page.evaluate(() => window.fixture.state.members.map(m => m.pid)), [9021, 9022])
+    await button('Светлая тема').click()
+    await button('Тёмная тема').waitFor()
+    await page.setViewportSize({ width: 820, height: 540 })
+    await capture('light-narrow')
+    await page.getByTestId('projects').click()
+    await capture('projects-narrow')
+    await button('Сбросить').click()
+    await page.getByTestId('apply').click()
+    await page.getByTestId('choose').waitFor()
+    await button('Забытые серверы').click()
+    await page.evaluate(() => { window.fixture.state.keys = null })
+    await expect(page.getByRole('alert')).toContainText('ответ ядра')
+    await expect(page.getByTestId('choose')).toBeDisabled()
+    await page.evaluate(() => {
+      window.fixture.state.keys = [true, true, true]
+      window.fixture.state.page = 'projects'
+      window.fixture.state.navigation++
+    })
+    await expect(page.getByRole('heading', { name: 'Проекты' })).toBeVisible()
+    await button('Закрыть панель').click()
+    const calls = await page.evaluate(() => window.fixture.actions)
+    assert.ok(calls.includes('close') && calls.includes('review'))
+    await page.goto('http://panel.test/index.html?new#failed')
+    await page.waitForFunction(() => window.fixture.actions.includes('loaded'))
+    assert.equal(await page.evaluate(() => window.fixture.error), 'Ошибка чтения списка')
+    await expect(page.getByRole('status')).toContainText('Ошибка чтения списка')
+    assert.deepEqual(errors, [])
+  }
+  finally {
+    await browser.close()
+  }
+}
+
+verifyPanel().catch((error) => {
+  console.error(error)
+  process.exitCode = 1
+})

@@ -1,0 +1,178 @@
+import type { Identity, Member, Page, Project, Status } from './client'
+import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, watchEffect } from 'vue'
+import { getProjects, getStatus, signal, windowAction } from './client'
+import { match, onlyIdentity, same, updateDraft } from './selection'
+
+export const pages = { overview: 'Обзор', projects: 'Проекты' }
+export const page = ref<Page>('overview')
+export const opened = ref<string | null>(null)
+export const current = shallowRef<Status>()
+export const game = computed(() => Boolean(current.value?.active))
+export const dark = computed(() => !current.value?.light)
+export const projects = shallowRef<Project[]>([])
+export const selected = computed(() => current.value?.members ?? [])
+export const draft = shallowRef<Identity[]>([])
+export const changed = computed(() => !same(selected.value, draft.value))
+export const chosen = computed(() => match(selected.value))
+export const checked = computed(() => match(draft.value))
+export const group = computed(() => projects.value.filter(p => p.members.some(chosen.value)))
+export const pending = ref(false)
+export const loading = ref(false)
+export const sampled = ref(false)
+export const updatedAt = ref('')
+export const inventoryError = ref('')
+const actionError = ref('')
+const connectionError = ref('')
+export const error = computed(() => connectionError.value || actionError.value || current.value?.error)
+export const busy = computed(() => !current.value || current.value.busy || pending.value || !!connectionError.value)
+export const locked = computed(() => busy.value || game.value || loading.value || !!inventoryError.value)
+
+export const available = computed(() => {
+  const eligible = projects.value.flatMap(p => p.members).filter(m => m.eligible)
+  return match(eligible)
+})
+export const missing = computed(() => draft.value.filter(item => !available.value(item)).length)
+export const history = shallowRef<{ at: number, cpu: number | null, ram: number | null }[]>([])
+
+export function navigate(next: Page, focus: string | null = null) {
+  if (page.value !== next)
+    draft.value = selected.value
+  opened.value = focus
+  page.value = next
+}
+
+export function mark(items: Member[], value: boolean) {
+  if (!locked.value)
+    draft.value = updateDraft(draft.value, items, value)
+}
+
+function read(state: Status) {
+  const previous = current.value
+  if (!previous || previous.navigation !== state.navigation)
+    navigate(state.page)
+  if (!previous || state.active !== previous.active || !same(state.members, previous.members))
+    draft.value = state.members
+  current.value = state
+  connectionError.value = ''
+  if (previous?.active && !state.active)
+    void refresh()
+}
+
+function message(e: unknown) {
+  return e instanceof Error ? e.message : String(e)
+}
+
+export async function refresh() {
+  if (loading.value)
+    return
+  loading.value = true
+  try {
+    projects.value = await getProjects()
+    sampled.value = true
+    updatedAt.value = new Date().toLocaleTimeString('ru-RU')
+    inventoryError.value = ''
+  }
+  catch (e) {
+    inventoryError.value = message(e)
+  }
+  finally {
+    loading.value = false
+  }
+}
+
+// Do not overwrite a confirmed mode change with an older polling response.
+let version = 0
+
+export async function run(kind: 'work' | 'game' | 'choose' | 'review' | 'theme') {
+  if (busy.value || (kind === 'choose' && (locked.value || missing.value)))
+    return
+  pending.value = true
+  actionError.value = ''
+  version++
+  try {
+    if (kind === 'review') {
+      await signal(kind)
+      return
+    }
+    const result = await getStatus(kind === 'choose'
+      ? { kind, members: draft.value.map(onlyIdentity) }
+      : { kind })
+    read(result)
+    if (kind === 'choose' && !result.error)
+      navigate('overview')
+  }
+  catch (e) {
+    actionError.value = message(e)
+  }
+  finally {
+    pending.value = false
+  }
+}
+
+export async function control(kind: Parameters<typeof windowAction>[0]) {
+  try {
+    return await windowAction(kind)
+  }
+  catch (e) {
+    actionError.value = message(e)
+  }
+}
+
+let polling = false
+async function poll() {
+  if (pending.value || polling)
+    return
+  const before = version
+  polling = true
+  try {
+    const status = await getStatus({ kind: 'status' })
+    if (version !== before)
+      return
+    read(status)
+    const { cpu, ram } = status
+    const at = performance.now()
+    history.value = [...history.value.filter(p => p.at > at - 900_000), { at, cpu, ram }]
+  }
+  catch (e) {
+    if (version === before)
+      connectionError.value = message(e)
+  }
+  finally {
+    polling = false
+  }
+}
+
+async function frame(kind: 'painted' | 'loaded') {
+  await nextTick()
+  await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
+  const messageText = connectionError.value || actionError.value || inventoryError.value
+  await signal(kind, messageText).catch((e) => { actionError.value = message(e) })
+}
+
+export function usePanel() {
+  watchEffect(() => {
+    const root = document.documentElement
+    root.dataset.wlTheme = dark.value ? 'legato-dark' : 'legato'
+    root.dataset.mode = game.value ? 'game' : 'work'
+  })
+  let interval: number | undefined
+  let stopped = false
+  onMounted(async () => {
+    const first = poll()
+    await frame('painted')
+    await first
+    if (stopped)
+      return
+    interval = window.setInterval(() => {
+      if (!document.hidden)
+        void poll()
+    }, 1000)
+    await refresh()
+    if (!stopped)
+      await frame('loaded')
+  })
+  onUnmounted(() => {
+    stopped = true
+    window.clearInterval(interval)
+  })
+}
