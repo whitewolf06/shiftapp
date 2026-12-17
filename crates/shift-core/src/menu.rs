@@ -125,7 +125,11 @@ fn build(
     }
     menu.blank()?;
     let enabled = if state.active { MF_GRAYED } else { MF_STRING };
-    let has_target = if state.target.is_some() || !state.docker.items.is_empty() {
+    let has_target = if state.active
+        || state.target.is_some()
+        || !state.roots.is_empty()
+        || !state.docker.items.is_empty()
+    {
         MF_STRING
     } else {
         MF_GRAYED

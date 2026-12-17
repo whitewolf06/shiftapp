@@ -1,6 +1,6 @@
 //! Windows telemetry. No handles to games, WMI polling or calls into WSL.
 mod leaders;
-mod snapshot;
+pub(crate) mod snapshot;
 pub(crate) mod wsl;
 
 use snapshot::{Process, Snapshot};

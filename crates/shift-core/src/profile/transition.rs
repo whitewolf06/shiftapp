@@ -10,10 +10,53 @@ impl Engine {
         if self.selected.is_empty() {
             return Err("Сначала выберите процесс.".into());
         }
-        let mut batch = Batch::new(self, self.selected.len());
+        self.apply_batch(&self.selected.clone(), false)
+    }
+
+    /// Add only verified new identities. Manual choices remain a separate set.
+    pub fn follow(&mut self, started: &[(u32, u64)], ended: &[(u32, u64)]) -> Result<(), String> {
+        if !self.cleanup.is_empty() {
+            return Err("Сначала повтори восстановление через «Работу».".into());
+        }
+        let mut expired = Vec::new();
+        for &(pid, creation) in ended {
+            let target = Target { pid, creation };
+            if open_target(target)?.is_none() {
+                expired.push(target);
+            }
+        }
+        if !expired.is_empty() {
+            let mut batch = Batch::new(self, expired.len());
+            for target in expired {
+                batch.forget(target);
+                batch.stale.push(target);
+            }
+            batch.publish(self)?;
+        }
+        let added: Vec<_> = started
+            .iter()
+            .map(|&(pid, creation)| Target { pid, creation })
+            .filter(|t| {
+                !self.pending.iter().any(|p| p.target.pid == t.pid)
+                    && !self.selected.iter().any(|p| p.pid == t.pid)
+            })
+            .collect();
+        self.apply_batch(&added, true)
+    }
+
+    pub fn automatic(&self) -> Vec<(u32, u64)> {
+        self.pending
+            .iter()
+            .filter(|entry| !self.selected.contains(&entry.target))
+            .map(|entry| (entry.target.pid, entry.target.creation))
+            .collect()
+    }
+
+    fn apply_batch(&mut self, targets: &[Target], automatic: bool) -> Result<(), String> {
+        let mut batch = Batch::new(self, targets.len());
         let mut changes = Vec::new();
-        for &target in &self.selected {
-            match batch.prepare(target) {
+        for &target in targets {
+            match batch.prepare(target, automatic) {
                 Ok(Some(action)) => changes.push(action),
                 Ok(None) => {}
                 Err(err) => batch.errors.push(err),
@@ -43,7 +86,13 @@ impl Engine {
         for &entry in &self.pending {
             if self.cleanup.contains(&entry.target) {
                 batch.forget(entry.target);
-            } else if let Err(err) = open(entry.target).and_then(|p| batch.restore(entry, p)) {
+            } else if let Err(err) = open(entry.target).and_then(|p| {
+                if p.is_none() && !self.selected.contains(&entry.target) {
+                    batch.forget(entry.target);
+                    return Ok(());
+                }
+                batch.restore(entry, p)
+            }) {
                 batch.errors.push(err);
             }
         }
@@ -68,8 +117,15 @@ impl Batch {
         }
     }
 
-    fn prepare(&mut self, target: Target) -> Result<Option<(Process, Journal)>, String> {
+    fn prepare(
+        &mut self,
+        target: Target,
+        automatic: bool,
+    ) -> Result<Option<(Process, Journal)>, String> {
         let Some(process) = open_target(target)? else {
+            if automatic {
+                return Ok(None);
+            }
             return Err(self.skip_stale(target));
         };
         let current = process.priority()?;

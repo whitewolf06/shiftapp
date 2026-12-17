@@ -28,9 +28,15 @@ pub enum Request {
     Status,
     Containers,
     ContainerStats,
-    Docker { items: Vec<Choice> },
+    Docker {
+        items: Vec<Choice>,
+    },
     Projects,
-    Choose { members: Vec<Member> },
+    Choose {
+        members: Vec<Member>,
+        #[serde(default)]
+        watch: Vec<std::path::PathBuf>,
+    },
     Work,
     Game,
     Review,
@@ -129,17 +135,20 @@ pub fn start(
                         catalog.load(answer);
                         continue;
                     }
-                    Request::Choose { members } if !members.is_empty() => match catalog
-                        .selection(members)
+                    Request::Choose { members, watch }
+                        if !members.is_empty() || !watch.is_empty() =>
                     {
-                        Some(s) => Some(s),
-                        None => {
-                            answer.send(Err(
-                                "Состав процессов изменился. Обнови список и проверь выбор.".into(),
-                            ));
-                            continue;
+                        match catalog.selection(members, watch) {
+                            Some(s) => Some(s),
+                            None => {
+                                answer.send(Err(
+                                    "Состав процессов изменился. Обнови список и проверь выбор."
+                                        .into(),
+                                ));
+                                continue;
+                            }
                         }
-                    },
+                    }
                     _ => None,
                 };
                 if calls

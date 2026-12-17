@@ -10,9 +10,9 @@ use windows::{
 const MAX_BUFFER: usize = 32 * 1024 * 1024;
 
 #[derive(Default)]
-pub(super) struct Snapshot(Vec<u64>);
+pub(crate) struct Snapshot(Vec<u64>);
 
-pub(super) struct Process<'a> {
+pub(crate) struct Process<'a> {
     pub key: (u32, u64),
     pub session: u32,
     pub ticks: u64,
@@ -21,7 +21,7 @@ pub(super) struct Process<'a> {
 }
 
 impl Snapshot {
-    pub(super) fn read(&mut self) -> Option<Vec<Process<'_>>> {
+    pub(crate) fn read(&mut self) -> Option<Vec<Process<'_>>> {
         if self.0.is_empty() {
             self.0.resize(128 * 1024, 0);
         }

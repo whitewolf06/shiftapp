@@ -56,7 +56,7 @@ fn canonical(path: &Path) -> Option<PathBuf> {
     Some(PathBuf::from(raw.strip_prefix(r"\\?\").unwrap_or(raw)))
 }
 
-fn project_root(cwd: &Path) -> Option<PathBuf> {
+pub(crate) fn project_root(cwd: &Path) -> Option<PathBuf> {
     if !cwd.is_absolute() || !on_local_drive(cwd) {
         return None;
     }

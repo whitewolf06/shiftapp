@@ -1,10 +1,15 @@
 use super::{Project, canonical, on_local_drive, snapshot};
-use std::{collections::BTreeSet, fs::File, path::Path};
+use std::{
+    collections::BTreeSet,
+    fs::File,
+    path::{Path, PathBuf},
+};
 
 #[derive(Debug)]
 pub struct Selection {
     pub members: Vec<(u32, u64)>,
     pub label: String,
+    pub roots: BTreeSet<PathBuf>,
 }
 
 impl Project {
@@ -31,9 +36,26 @@ impl Selection {
             let file = File::create_new(path).map_err(|e| e.to_string())?;
             serde_json::to_writer_pretty(file, &[project]).map_err(|e| e.to_string())?;
         }
-        Self::checked(&projects, &project.eligible().collect()).ok_or_else(|| {
-            "Все процессы проекта уже работают с пониженным приоритетом.".to_string()
-        })
+        Self::checked(&projects, &project.eligible().collect())
+            .and_then(|s| s.watch(&projects, &[root]))
+            .ok_or_else(|| {
+                "Все процессы проекта уже работают с пониженным приоритетом.".to_string()
+            })
+    }
+
+    /// A checked PID alone is never consent to follow the whole project.
+    pub fn watch(mut self, projects: &[Project], roots: &[PathBuf]) -> Option<Self> {
+        for root in roots {
+            let p = projects.iter().find(|p| p.root.as_ref() == Some(root))?;
+            if p.eligible().next().is_none() || !p.eligible().all(|id| self.members.contains(&id)) {
+                return None;
+            }
+            // Only keep the canonical root produced by the trusted inventory.
+            if !self.roots.insert(p.root.clone()?) {
+                return None;
+            }
+        }
+        Some(self)
     }
 
     pub fn checked(projects: &[Project], selected: &BTreeSet<(u32, u64)>) -> Option<Self> {
@@ -54,6 +76,10 @@ impl Selection {
             [_] => "Без проекта".into(),
             _ => "Выбранная группа".into(),
         };
-        Some(Self { members, label })
+        Some(Self {
+            members,
+            label,
+            roots: BTreeSet::new(),
+        })
     }
 }

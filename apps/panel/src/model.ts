@@ -12,10 +12,18 @@ export const dark = computed(() => !current.value?.light)
 export const projects = shallowRef<Project[]>([])
 export const selected = computed(() => current.value?.members ?? [])
 export const draft = shallowRef<Identity[]>([])
-export const changed = computed(() => !same(selected.value, draft.value))
+export const watched = computed(() => current.value?.watch ?? [])
+export const roots = shallowRef<string[]>([])
+const sameRoots = (a: string[], b: string[]) => a.length === b.length && a.every(p => b.includes(p))
+export const changed = computed(() => !same(selected.value, draft.value) || !sameRoots(watched.value, roots.value))
+
+export function reset(clear = false) {
+  draft.value = clear ? [] : selected.value
+  roots.value = clear ? [] : watched.value
+}
 export const chosen = computed(() => match(selected.value))
 export const checked = computed(() => match(draft.value))
-export const group = computed(() => projects.value.filter(p => p.members.some(chosen.value)))
+export const group = computed(() => projects.value.filter(p => p.members.some(chosen.value) || (p.root && watched.value.includes(p.root))))
 export const pending = ref(false)
 export const switching = ref(false)
 export const loading = ref(false)
@@ -37,23 +45,36 @@ export const history = shallowRef<{ at: number, cpu: number | null, ram: number 
 
 export function navigate(next: Page, focus: string | null = null) {
   if (page.value !== next)
-    draft.value = selected.value
+    reset()
   opened.value = focus
   page.value = next
 }
 
-export function mark(items: Member[], value: boolean) {
-  if (!locked.value)
-    draft.value = updateDraft(draft.value, items, value)
+export function mark(p: Project, value: boolean, member?: Member) {
+  if (locked.value)
+    return
+  draft.value = updateDraft(draft.value, member ? [member] : p.members, value)
+  if (p.root) {
+    const rest = roots.value.filter(path => path !== p.root)
+    roots.value = !member && value ? [...rest, p.root] : rest
+  }
+}
+
+export function dropMissing() {
+  draft.value = draft.value.filter(available.value)
+  roots.value = roots.value.filter(path => projects.value.some(p => p.root === path && p.members.some(checked.value)))
 }
 
 function read(state: Status) {
   const previous = current.value
   if (!previous || previous.navigation !== state.navigation)
     navigate(state.page)
-  if (!previous || state.active !== previous.active || !same(state.members, previous.members))
-    draft.value = state.members
+  const membersChanged = !previous || !same(state.members, previous.members)
   current.value = state
+  if (!previous || state.active !== previous.active || membersChanged || !sameRoots(state.watch ?? [], previous.watch ?? []))
+    reset()
+  if (previous?.active && state.active && membersChanged && page.value === 'projects')
+    void refresh()
   connectionError.value = ''
   if (previous?.active && !state.active)
     void refresh()
@@ -99,7 +120,7 @@ export async function run(kind: Action) {
       return
     }
     const result = await getStatus(typeof kind === 'object' ? kind
-      : kind === 'choose' ? { kind, members: draft.value.map(onlyIdentity) } : { kind })
+      : kind === 'choose' ? { kind, members: draft.value.map(onlyIdentity), watch: roots.value } : { kind })
     read(result)
     if ((kind === 'choose' || (typeof kind === 'object' && page.value === 'docker')) && !result.error)
       navigate('overview')

@@ -73,3 +73,37 @@ fn unknown_directories_do_not_inherit_projects_by_name_or_parent() {
     assert_eq!(groups[1].members[0].pid, 2);
     assert!(project_root(Path::new(r"\\server\share\work")).is_none());
 }
+
+#[test]
+fn watching_requires_an_explicit_complete_project_from_the_snapshot() {
+    let cwd = std::env::current_dir().unwrap();
+    let groups = group(vec![candidate(1, Some(&cwd)), candidate(2, Some(&cwd))]);
+    let root = groups[0].root.clone().unwrap();
+    let select = |ids: &[u32]| {
+        Selection::checked(
+            &groups,
+            &ids.iter().map(|&id| (id, u64::from(id))).collect(),
+        )
+        .unwrap()
+    };
+    let watch = std::slice::from_ref(&root);
+    assert!(select(&[1, 2]).roots.is_empty());
+    assert!(select(&[1]).watch(&groups, watch).is_none());
+    assert!(
+        select(&[1, 2])
+            .watch(&groups, &[root.join("other")])
+            .is_none()
+    );
+    assert!(
+        select(&[1, 2])
+            .watch(&groups, &[root.clone(), root.clone()])
+            .is_none()
+    );
+    assert!(
+        select(&[1, 2])
+            .watch(&groups, watch)
+            .unwrap()
+            .roots
+            .contains(&root)
+    );
+}

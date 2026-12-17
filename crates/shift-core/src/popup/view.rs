@@ -34,11 +34,22 @@ impl View {
     pub fn sync(&mut self, state: &State, busy: bool) {
         self.active = state.active;
         self.busy = busy;
-        self.count = state.members.len() + state.docker.items.len();
+        self.count = state.members.len().max(state.roots.len()) + state.docker.items.len();
         self.status = if busy {
             "Применяем изменения…".into()
         } else if let Some(message) = state.error.as_deref() {
             message.lines().next().unwrap_or("Ошибка").to_owned()
+        } else if state.active && state.automatic > 0 {
+            format!(
+                "Приоритет снижен · {} · авто {}",
+                state.pending_count, state.automatic
+            )
+        } else if state.active
+            && !state.roots.is_empty()
+            && state.pending_count == 0
+            && state.docker.pending == 0
+        {
+            "Ждём новые сборки и тесты".into()
         } else if state.active && state.docker.pending > 0 {
             format!(
                 "Процессы · {}   Docker · {}",

@@ -1,4 +1,4 @@
-//! Read only the current directory of an already verified local development process.
+//! Read the current directory, or briefly classify a command in a selected project.
 //! The native layout is not a stable Win32 contract. Reject unsupported layouts and
 //! inaccessible processes instead of guessing a project from the executable name.
 use std::{mem::offset_of, path::PathBuf};
@@ -38,7 +38,7 @@ fn copy(handle: HANDLE, address: usize, dest: &mut [u8]) -> Option<()> {
     (count == dest.len()).then_some(())
 }
 
-fn directory(handle: HANDLE, descriptor: usize) -> Option<PathBuf> {
+fn unicode(handle: HANDLE, descriptor: usize) -> Option<String> {
     let mut raw = [0; size_of::<UNICODE_STRING>()];
     copy(handle, descriptor, &mut raw)?;
     let len = u16::from_le_bytes([raw[0], raw[1]]);
@@ -64,11 +64,26 @@ fn directory(handle: HANDLE, descriptor: usize) -> Option<PathBuf> {
     if path.contains('\0') {
         return None;
     }
-    let path = PathBuf::from(path);
-    path.is_absolute().then_some(path)
+    Some(path)
 }
 
 pub(super) fn read(pid: u32, creation: u64) -> Option<PathBuf> {
+    // Native 64-bit CurrentDirectory.DosPath follows the console and three standard handles.
+    let offset = offset_of!(RTL_USER_PROCESS_PARAMETERS, Reserved2) + 5 * size_of::<usize>();
+    let path = PathBuf::from(field(pid, creation, offset)?);
+    path.is_absolute().then_some(path)
+}
+
+pub(super) fn task(pid: u32, creation: u64, name: &str) -> Option<bool> {
+    let text = field(
+        pid,
+        creation,
+        offset_of!(RTL_USER_PROCESS_PARAMETERS, CommandLine),
+    )?;
+    Some(super::task::matches(name, &text))
+}
+
+fn field(pid: u32, creation: u64, offset: usize) -> Option<String> {
     // SAFETY: a fresh non-inheritable query/read handle is released by its sole owner.
     let process = unsafe {
         Owned::new(OpenProcess(PROCESS_QUERY_INFORMATION | PROCESS_VM_READ, false, pid).ok()?)
@@ -107,10 +122,7 @@ pub(super) fn read(pid: u32, creation: u64) -> Option<PathBuf> {
     let mut ptr = [0; size_of::<usize>()];
     copy(*process, field, &mut ptr)?;
     let params = usize::from_le_bytes(ptr);
-    // Native 64-bit RTL_USER_PROCESS_PARAMETERS: CurrentDirectory.DosPath
-    // follows ConsoleHandle, padded ConsoleFlags and three standard handles.
-    let offset = offset_of!(RTL_USER_PROCESS_PARAMETERS, Reserved2) + 5 * size_of::<usize>();
-    directory(*process, params.checked_add(offset)?)
+    unicode(*process, params.checked_add(offset)?)
 }
 
 #[cfg(all(test, target_pointer_width = "64"))]

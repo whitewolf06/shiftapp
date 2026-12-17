@@ -5,8 +5,8 @@ import { WlButton, WlCheckbox, WlInput, WlSegmented } from 'legato-ui'
 import { computed, nextTick, ref, watch } from 'vue'
 import Empty from './Empty.vue'
 import Mark from './Mark.vue'
-import { available, busy, changed, checked, chosen, draft, game, inventoryError, locked, mark, missing,
-  opened, projects, run, selected } from './model'
+import { busy, changed, checked, chosen, draft, dropMissing, game, inventoryError, locked, mark, missing,
+  opened, projects, reset, roots, run } from './model'
 import Refresh from './Refresh.vue'
 import { id, memory, percent, processes, root } from './selection'
 
@@ -21,8 +21,7 @@ const rows = computed(() => projects.value.filter(p => {
 const expanded = (p: Project) => opened.value === root(p) || Boolean(query.value.trim())
 const projectCount = computed(() => projects.value.filter(p => p.members.some(checked.value)).length)
 const eligible = (p: Project) => p.members.filter(m => m.eligible)
-const all = (p: Project) => game.value ? p.members.every(checked.value)
-  : eligible(p).length > 0 && eligible(p).every(checked.value)
+const all = (p: Project) => roots.value.includes(root(p))
 
 watch(opened, async focus => {
   if (focus === null)
@@ -38,8 +37,8 @@ watch(opened, async focus => {
   <div class="manager">
     <div class="row context">
       <LockKeyhole v-if="game" :size="16" /><Info v-else :size="16" />
-      {{ game ? 'Чтобы изменить группу, вернись в рабочий режим.'
-        : 'В игровом режиме ShiftApp снизит приоритет только отмеченных процессов.' }}
+      {{ game ? roots.length ? 'Следим за новыми сборками и тестами. Менять выбор можно в «Работе».' : 'Чтобы изменить группу, вернись в «Работу».'
+        : 'Отметь весь проект, чтобы снижать приоритет и у новых сборок и тестов. Можно выбрать только отдельные PID.' }}
     </div>
     <div class="row spread toolbar">
       <WlInput v-model="query" placeholder="Поиск по проекту, PID или порту" aria-label="Поиск по проектам" clearable>
@@ -65,11 +64,11 @@ watch(opened, async focus => {
       <section v-for="p in inventoryError ? [] : rows" :key="root(p)" :class="{ expanded: expanded(p) }">
         <div class="grid parent">
           <div class="row identity">
-            <div :title="!p.root ? 'Без проекта можно выбирать только отдельные процессы' : p.root">
+            <div :title="!p.root ? 'Без проекта можно выбирать только отдельные процессы' : 'Весь проект, включая новые сборки и тесты'">
               <WlCheckbox
                 :model-value="all(p)" :disabled="locked || !p.root || !eligible(p).length"
                 :indeterminate="p.members.some(checked) && !all(p)"
-                :aria-label="`Выбрать ${p.name}`" @update:model-value="v => p.root && mark(p.members, v)"
+                :aria-label="`Выбрать ${p.name}`" @update:model-value="v => p.root && mark(p, v)"
               />
             </div>
             <button
@@ -79,7 +78,8 @@ watch(opened, async focus => {
               <ChevronRight class="arrow" :size="16" />
               <Mark :project="p" />
               <span class="text">
-                <span class="row name"><span>{{ p.name }}</span><small>{{ p.members.filter(checked).length }} из {{ p.members.length }}</small></span>
+                <span class="row name"><span>{{ p.name }}</span><small>{{ p.members.filter(checked).length }} из {{ p.members.length }}</small>
+                  <small v-if="all(p)" class="auto" title="Включая новые сборки и тесты">Авто</small></span>
                 <span class="path" :title="p.root ?? ''">{{ p.root ?? 'Выбери процессы по одному' }}</span>
               </span>
             </button>
@@ -94,7 +94,7 @@ watch(opened, async focus => {
               <WlCheckbox
                 :model-value="checked(j)" :disabled="locked || !j.eligible"
                 :data-testid="`process-${j.pid}`"
-                :aria-label="`Выбрать PID ${j.pid}`" @update:model-value="v => mark([j], v)"
+                :aria-label="`Выбрать PID ${j.pid}`" @update:model-value="v => mark(p, v, j)"
               />
               <Terminal :size="15" /><span class="truncate">{{ j.name }}</span>
             </div>
@@ -108,7 +108,7 @@ watch(opened, async focus => {
     </div>
     <div v-if="!game && missing && !locked" class="row stale" role="status">
       Недоступно для выбора · {{ processes(missing) }}
-      <button class="link" @click="draft = draft.filter(available)">
+      <button class="link" @click="dropMissing()">
         Убрать из группы
       </button>
     </div>
@@ -121,12 +121,12 @@ watch(opened, async focus => {
         Вернуться к работе
       </WlButton>
       <div v-else class="row">
-        <WlButton v-if="changed" variant="ghost" :disabled="busy" @click="draft = selected">
+        <WlButton v-if="changed" variant="ghost" :disabled="busy" @click="reset()">
           <template #icon>
             <Undo2 :size="16" />
           </template>Отмена
         </WlButton>
-        <WlButton v-else variant="ghost" :disabled="locked || !draft.length" @click="draft = []">
+        <WlButton v-else variant="ghost" :disabled="locked || (!draft.length && !roots.length)" @click="reset(true)">
           Сбросить
         </WlButton>
         <WlButton variant="primary" data-testid="apply" :disabled="!changed || locked || missing > 0" @click="run('choose')">
@@ -148,7 +148,7 @@ watch(opened, async focus => {
 
 .manager { min-height:100%; display:flex; flex-direction:column }
 .context { font-size:13.5px; color:var(--wl-text-2) }
-.context svg { color:var(--wl-text-accent) }
+.context svg, .auto { flex:none; color:var(--wl-text-accent) }
 .toolbar { margin:21px 0 17px; gap:15px }
 .toolbar > :first-child { flex:1; max-width:355px }
 .listing { overflow:auto }

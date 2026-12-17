@@ -145,6 +145,7 @@ impl App {
             .collect();
         json!({
             "version":env!("CARGO_PKG_VERSION"),
+            "watch":s.roots,"automatic":s.automatic,
             "active":s.active,"busy":self.pending>0,"members":members,
             "pending_count":s.pending_count,"title":s.title,"error":s.error,
             "light":self.popup.as_ref().is_some_and(Popup::light),"keys":self.tray.keys,

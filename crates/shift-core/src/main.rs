@@ -171,8 +171,15 @@ impl App {
                 let Some(reply) = self.worker.receive() else {
                     return Ok(false);
                 };
-                self.pending -= 1;
+                if !matches!(reply, Reply::Observed(_)) {
+                    self.pending -= 1;
+                }
                 match reply {
+                    Reply::Observed(state) => {
+                        // An unsolicited snapshot must never consume a pending panel reply.
+                        self.diagnostics.profile(&self.state, &state);
+                        self.state = state;
+                    }
                     Reply::Updated(state) => {
                         self.diagnostics.profile(&self.state, &state);
                         self.state = state;

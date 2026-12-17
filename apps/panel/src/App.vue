@@ -7,8 +7,8 @@ import Brand from './Brand.vue'
 import Diagnostics from './Diagnostics.vue'
 import Docker from './Docker.vue'
 import Mark from './Mark.vue'
-import { busy, changed, chosen, control, current, dark, draft, error, game, group, navigate, page,
-  pages, run, selected, switching, usePanel } from './model'
+import { busy, changed, chosen, control, current, dark, error, game, group, navigate, page,
+  pages, reset, run, selected, switching, usePanel, watched } from './model'
 import Overview from './Overview.vue'
 import Projects from './Projects.vue'
 import { root } from './selection'
@@ -28,7 +28,7 @@ async function resize() {
 }
 function keydown(e: KeyboardEvent) {
   if (e.key === 'Escape' && !help.value && changed.value)
-    draft.value = selected.value
+    reset()
 }
 
 usePanel()
@@ -89,7 +89,7 @@ onUnmounted(() => {
           <Mark :project="p" small /><span>{{ p.name }}</span><em>{{ p.members.filter(chosen).length }}</em>
         </button>
         <button v-if="!group.length" class="link" @click="navigate('projects')">
-          {{ selected.length ? current?.title : 'Выбрать проекты' }}
+          {{ selected.length || watched.length ? current?.title : 'Выбрать проекты' }}
         </button>
       </section>
       <div class="tools">

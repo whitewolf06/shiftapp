@@ -2,6 +2,8 @@
 mod cwd;
 mod identity;
 mod metrics;
+pub(crate) mod monitor;
+mod task;
 pub(crate) use metrics::processors;
 
 use std::{collections::HashSet, mem::size_of, path::PathBuf, thread, time::Duration};

@@ -29,12 +29,14 @@ if (-not ('ShiftProjects.Window' -as [type])) {
 '@
 }
 
-function Start-FixtureNode([string]$ProjectRoot, [string]$Subdir, [string]$Priority) {
+. (Join-Path $PSScriptRoot 'lib/WatchProbe.ps1')
+
+function Start-FixtureNode([string]$ProjectRoot, [string]$Subdir, [string]$Priority, [string]$FileName = 'worker.cjs') {
     $dir = Join-Path $ProjectRoot $Subdir
     $null = [IO.Directory]::CreateDirectory($dir)
-    $scriptPath = Join-Path $dir 'worker.cjs'
+    $scriptPath = Join-Path $dir $FileName
     [IO.File]::WriteAllText($scriptPath, @'
-require('fs').writeFileSync('started', String(process.pid));
+import('node:fs').then(fs => fs.writeFileSync('started', String(process.pid)));
 setTimeout(() => process.exit(0), 900000);
 '@)
     $info = [Diagnostics.ProcessStartInfo]::new($node)
@@ -242,7 +244,10 @@ try {
     $recovery = Start-ProjectCore -Recovery
     Close-ProjectCore
 
+    $null = Start-ProjectCore
+    $watch = Test-ProjectWatch
     $summary = [ordered]@{
+        watch = $watch
         result = 'pass'
         test_shift = $WithShift.IsPresent
         finished_utc = [DateTimeOffset]::UtcNow.ToString('o')

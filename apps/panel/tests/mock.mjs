@@ -107,8 +107,10 @@ export function installTestClient(version) {
           state.cpu = 25 + Math.round(16 * Math.sin(actions.length) + 10 * Math.cos(actions.length / 3))
           state.ram = 51 + Math.round(2 * Math.cos(actions.length / 5))
         }
-        if (kind === 'choose')
+        if (kind === 'choose') {
           state.members = request.members
+          state.watch = request.watch
+        }
         if (kind === 'game' || kind === 'work') {
           state.active = kind === 'game'
           state.pending_count = state.active ? state.members.length : 0

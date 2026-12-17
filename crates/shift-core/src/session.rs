@@ -2,8 +2,10 @@ use crate::approval::Approval;
 use crate::config::Config;
 use crate::docker;
 use crate::projects::Selection;
+use crate::targets::monitor::Monitor;
 use shift_core::profile::Engine;
 use std::process::{Child, Command, Stdio};
+use std::{collections::BTreeSet, path::PathBuf};
 
 #[derive(Debug)]
 pub enum Action {
@@ -22,6 +24,8 @@ pub enum Action {
 pub struct State {
     pub docker: docker::Status,
     pub target: Option<u32>,
+    pub roots: BTreeSet<PathBuf>,
+    pub automatic: usize,
     pub members: Vec<(u32, u64)>,
     pub pending_count: usize,
     pub title: String,
@@ -37,6 +41,8 @@ pub struct Session {
     sample: Option<Child>,
     label: Option<String>,
     recovering: bool,
+    roots: BTreeSet<PathBuf>,
+    monitor: Option<Monitor>,
 }
 
 impl Session {
@@ -47,6 +53,8 @@ impl Session {
             sample: None,
             label: None,
             recovering: true,
+            roots: BTreeSet::new(),
+            monitor: None,
         };
         let recovered = join(session.engine.recover(), session.docker.work());
         session.finish_recovery();
@@ -64,9 +72,15 @@ impl Session {
     }
 
     fn snapshot(&self, result: Result<(), String>, closing: bool) -> State {
-        let members = self.engine.identities();
+        let mut members = self.engine.identities();
+        let tracked = self.engine.automatic();
+        let automatic = tracked.len();
+        members.extend(tracked);
         let docker = self.docker.status();
         let title = match members.as_slice() {
+            [] if !self.roots.is_empty() => {
+                format!("Проектов под наблюдением · {}", self.roots.len())
+            }
             [] if docker.pending > 0 => format!("Docker · к восстановлению {}", docker.pending),
             [] if !docker.items.is_empty() => format!("Docker · выбрано {}", docker.items.len()),
             [] => "Выбери проект или контейнер".into(),
@@ -81,6 +95,8 @@ impl Session {
         State {
             docker,
             target: self.engine.target(),
+            roots: self.roots.clone(),
+            automatic,
             pending_count: self.engine.pending_count(),
             members,
             title,
@@ -113,6 +129,7 @@ impl Session {
                     completed = Some(pid);
                 }),
             Clear => self.engine.clear_selection().map(|()| {
+                self.roots.clear();
                 self.label = None;
                 self.sample = None;
             }),
@@ -132,10 +149,44 @@ impl Session {
     }
 
     fn active(&self) -> bool {
-        self.engine.active() || self.docker.active()
+        self.engine.active() || self.docker.active() || self.monitor.is_some()
+    }
+
+    pub fn watching(&self) -> bool {
+        self.monitor.is_some()
+    }
+
+    pub fn observe(&mut self) -> Option<State> {
+        let changes = self.monitor.as_mut()?.next()?;
+        let result = changes.and_then(|c| self.engine.follow(&c.started, &c.ended));
+        Some(self.snapshot(result, false))
     }
 
     fn game(&mut self) -> Result<(), String> {
+        if self.roots.is_empty() {
+            return self.apply_selection();
+        }
+        if self.active() {
+            return Ok(());
+        }
+        self.engine.require_work()?;
+        // A build may have finished since selection. Keep the project rule alive.
+        self.engine.follow(&[], &self.engine.identities())?;
+        if (self.engine.target().is_some() || self.docker.selected())
+            && let Err(error) = self.apply_selection()
+        {
+            return join(Err(error), self.work());
+        }
+        match Monitor::start(self.roots.clone(), self.engine.identities()) {
+            Ok(monitor) => {
+                self.monitor = Some(monitor);
+                Ok(())
+            }
+            Err(error) => join(Err(error), self.work()),
+        }
+    }
+
+    fn apply_selection(&mut self) -> Result<(), String> {
         if !self.docker.selected() {
             return self.engine.game();
         }
@@ -156,6 +207,7 @@ impl Session {
     }
 
     fn work(&mut self) -> Result<(), String> {
+        self.monitor = None;
         let windows = if self.recovering {
             self.engine.recover()
         } else {
@@ -177,6 +229,7 @@ impl Session {
 
     fn choose(&mut self, group: Selection) -> Result<(), String> {
         self.engine.select_group(&group.members)?;
+        self.roots = group.roots;
         self.label = Some(group.label);
         self.sample = None;
         Ok(())
@@ -195,6 +248,7 @@ impl Session {
             .spawn()
             .map_err(|e| format!("Не удалось запустить тестовый процесс. {e}"))?;
         self.engine.select(child.id())?;
+        self.roots.clear();
         self.label = None;
         self.sample = Some(child);
         Ok(())

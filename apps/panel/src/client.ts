@@ -82,6 +82,8 @@ export interface Status {
   active: boolean
   busy: boolean
   members: Identity[]
+  watch?: string[]
+  automatic?: number
   pending_count: number
   title: string
   error: string | null
@@ -105,7 +107,7 @@ interface DesktopWindow {
 
 type Request =
   | { kind: 'status' | 'work' | 'game' | 'theme' | DiagnosticAction }
-  | { kind: 'choose', members: Identity[] }
+  | { kind: 'choose', members: Identity[], watch: string[] }
   | { kind: 'docker', items: DockerItem[] }
 type Signal = 'review' | 'painted' | 'loaded'
 interface Tauri {
@@ -172,6 +174,8 @@ function status(x: unknown): x is Status {
   return record(x) && typeof x.active === 'boolean' && typeof x.busy === 'boolean'
     && (x.version === undefined || (typeof x.version === 'string' && /^\d+\.\d+\.\d+(?:[-+][\w.+-]+)?$/.test(x.version)))
     && Array.isArray(x.members) && x.members.every(identity)
+    && (x.watch === undefined || (Array.isArray(x.watch) && x.watch.every(p => typeof p === 'string' && p)))
+    && (x.automatic === undefined || (integer(x.automatic) && x.automatic <= x.members.length))
     && integer(x.pending_count) && typeof x.title === 'string'
     && (x.error === null || typeof x.error === 'string') && typeof x.light === 'boolean'
     && Array.isArray(x.keys) && x.keys.length === 3 && x.keys.every(k => typeof k === 'boolean')

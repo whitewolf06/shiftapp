@@ -16,6 +16,7 @@ pub enum Command {
 }
 pub enum Reply {
     Updated(State),
+    Observed(State),
     List(Result<Vec<Project>, String>),
     Review(Result<Vec<Finding>, String>),
 }
@@ -33,7 +34,26 @@ impl Worker {
         let thread = thread::Builder::new()
             .name("profiles".into())
             .spawn(move || {
-                while let Ok(command) = commands.recv() {
+                loop {
+                    let command = if session.watching() {
+                        match commands.recv_timeout(std::time::Duration::from_millis(160)) {
+                            Ok(command) => command,
+                            Err(mpsc::RecvTimeoutError::Disconnected) => break,
+                            Err(mpsc::RecvTimeoutError::Timeout) => {
+                                if let Some(state) = session.observe()
+                                    && (results.send(Reply::Observed(state)).is_err()
+                                        || !window::wake(address))
+                                {
+                                    break;
+                                }
+                                continue;
+                            }
+                        }
+                    } else if let Ok(command) = commands.recv() {
+                        command
+                    } else {
+                        break;
+                    };
                     let answer = match command {
                         Command::Apply(action) => Reply::Updated(session.apply(action)),
                         Command::List | Command::Review => {

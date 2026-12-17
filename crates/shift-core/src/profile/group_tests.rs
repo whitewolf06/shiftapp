@@ -248,3 +248,47 @@ fn duplicated_recovery_targets_are_rejected_before_any_write() {
     assert_eq!(fs::read(path).unwrap(), saved);
     assert_eq!(process.priority().unwrap(), Priority::BelowNormal);
 }
+
+#[test]
+fn followed_builds_are_temporary_and_recover_with_the_manual_group() {
+    let first = Fixture::new();
+    let second = Fixture::new();
+    let a = first.process();
+    let b = second.process();
+    b.set_and_verify(Priority::AboveNormal).unwrap();
+    let mut engine = first.engine();
+    engine.select_group(&[identity(&a)]).unwrap();
+    engine.game().unwrap();
+    engine
+        .follow(&[(b.target.pid, b.target.creation + 1)], &[])
+        .unwrap();
+    assert_eq!(b.priority().unwrap(), Priority::AboveNormal);
+    engine.follow(&[identity(&b)], &[]).unwrap();
+    engine.follow(&[identity(&b)], &[identity(&a)]).unwrap();
+    assert_eq!(engine.identities(), [identity(&a)]);
+    assert_eq!(engine.automatic(), [identity(&b)]);
+    assert_eq!(b.priority().unwrap(), Priority::BelowNormal);
+    assert_eq!(journal::load(&first.dir).unwrap().len(), 2);
+    drop(engine);
+    first.engine().recover().unwrap();
+    assert_eq!(a.priority().unwrap(), Priority::Normal);
+    assert_eq!(b.priority().unwrap(), Priority::AboveNormal);
+}
+
+#[test]
+fn finished_builds_leave_the_journal_without_ending_the_group() {
+    let first = Fixture::new();
+    let second = Fixture::new();
+    let mut engine = first.engine();
+    let a = identity(&first.process());
+    let b = identity(&second.process());
+    engine.select_group(&[a]).unwrap();
+    engine.game().unwrap();
+    engine.follow(&[b], &[]).unwrap();
+    drop(second);
+    engine.follow(&[], &[b]).unwrap();
+    assert!(engine.automatic().is_empty());
+    assert_eq!(journal::load(&first.dir).unwrap().len(), 1);
+    engine.work().unwrap();
+    assert_eq!(engine.identities(), [a]);
+}

@@ -6,6 +6,7 @@ use crate::{
 use serde_json::Value;
 use std::{
     collections::BTreeSet,
+    path::PathBuf,
     sync::{
         Arc, Mutex,
         atomic::{AtomicBool, Ordering},
@@ -64,7 +65,7 @@ impl Catalog {
         Ok(data)
     }
 
-    pub fn selection(&self, members: &[Member]) -> Option<Selection> {
+    pub fn selection(&self, members: &[Member], watch: &[PathBuf]) -> Option<Selection> {
         let requested: BTreeSet<_> = members
             .iter()
             .map(|m| Some((m.pid, m.creation.parse::<u64>().ok()?)))
@@ -73,7 +74,8 @@ impl Catalog {
             return None;
         }
         // The engine will recheck handles and creation times again at application.
-        Selection::checked(&self.projects.lock().unwrap(), &requested)
+        let projects = self.projects.lock().unwrap();
+        Selection::checked(&projects, &requested)?.watch(&projects, watch)
     }
 }
 
@@ -88,7 +90,7 @@ mod tests {
             pid: 8123,
             creation: "134216130449999999".into(),
         };
-        let select = |m: &Member| catalog.selection(std::slice::from_ref(m)).is_some();
+        let select = |m: &Member| catalog.selection(std::slice::from_ref(m), &[]).is_some();
         assert!(!select(&requested));
         catalog.projects.lock().unwrap().push(Project {
             root: None,

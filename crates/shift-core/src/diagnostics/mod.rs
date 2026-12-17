@@ -5,7 +5,7 @@ mod sensors;
 mod storage;
 mod temperature;
 
-pub(crate) use sensors::wsl;
+pub(crate) use sensors::{snapshot::Snapshot, wsl};
 
 use crate::session::State;
 use serde::Serialize;
