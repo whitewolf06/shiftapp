@@ -77,7 +77,10 @@ fn main() {
     assert!(node["working_set"].as_u64().unwrap() > 0 && node["private_bytes"].as_u64().unwrap() > 0);
     let stale = json!({"pid":id["pid"], "creation":"1"});
     assert!(request(3, json!({"kind":"choose","members":[stale]}))["error"].is_string());
-    let selection = request(4, json!({"kind":"choose","members":[id]}));
+    assert!(request(22,json!({"kind":"choose","members":[id],"watch":["unknown"]}))["error"].is_string());
+    let selection = request(4, json!({"kind":"choose","members":[id],"watch":[row["root"]]}));
+    assert_eq!(selection["data"]["watch"],json!([row["root"]]));
+    assert_eq!(selection["data"]["automatic"],0);
     assert!(selection["data"]["members"] == json!([id]) && selection["data"]["active"] == false);
     checkpoint(&dir, "selected");
     let diagnostic = request(10, json!({"kind":"status"}));
@@ -138,6 +141,22 @@ fn main() {
         let state = request(21, json!({"kind":"status"}));
         assert_eq!(state["data"]["docker"],json!({"items":[], "pending":0}));
     }
+    checkpoint(&dir, "navigate");
+    let mut open = false;
+    for i in 0..60 {
+        let status = request(300+i,json!({"kind":"status"}));
+        if status["data"]["page"] == "servers" && status["data"]["navigation"] == 2 {
+            open = true;
+            break;
+        }
+        thread::sleep(Duration::from_millis(50));
+    }
+    assert!(open);
+    let scan = request(23,json!({"kind":"servers"}));
+    assert_eq!(scan["data"]["read_only"],true);
+    assert!(scan["data"]["items"].as_array().unwrap().iter().all(|s| s["creation"].is_string()));
+    assert!(request(24, json!({"kind":"confirmserver","scan":scan["data"]["scan"],
+        "pid":id["pid"],"creation":id["creation"]}))["error"].is_string());
     fs::write(dir.join("done"), b"ok").unwrap();
 }
 '@
@@ -227,7 +246,7 @@ try {
     Send-CoreMessage 0x111 111
     $steps = @('selected','game')
     if ($DockerStats) { $steps += 'counters' }
-    foreach ($step in ($steps + 'done')) {
+    foreach ($step in ($steps + 'navigate' + 'done')) {
         $null = Wait-TestFile $step
         $expected = if ($step -eq 'game') { 'BelowNormal' } else { 'Normal' }
         $child.Refresh()
@@ -236,6 +255,7 @@ try {
             $timer = [Diagnostics.Stopwatch]::StartNew()
             $t0 = $core.TotalProcessorTime.TotalMilliseconds
         }
+        if ($step -eq 'navigate') { Send-CoreMessage 0x111 108 }
         if ($step -ne 'done') { [IO.File]::WriteAllText((Join-Path $state "$step.ack"),'ok') }
     }
     if ($DockerStats) {
@@ -252,7 +272,7 @@ try {
         test_dir = $state
         fixture_pid = $child.Id
         priority = 'Normal -> BelowNormal -> Normal'
-        verified = 'projects, PID and creation, port, memory, stale identity, choose, game, locked group, work, clear'
+        verified = 'projects, PID and creation, port, memory, stale identity, watch, game, locked group, work, clear, tray navigation, read-only servers'
     }
     if ($DockerStats) {
         $report.docker = @{ frames=4; core_cpu_percent=[Math]::Round($cpu,3); core_final_ws_mib=[Math]::Round($ws,2) }

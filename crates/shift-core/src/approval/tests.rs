@@ -7,7 +7,7 @@ pub(crate) fn rejects_late_client(item: &Finding) {
     assert!(error.contains("подключений"));
 }
 
-fn fixture() -> Finding {
+pub(crate) fn fixture() -> Finding {
     Finding {
         pid: 20,
         creation: 55,

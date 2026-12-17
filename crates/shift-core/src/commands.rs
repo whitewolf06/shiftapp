@@ -16,11 +16,12 @@ impl App {
                 }
                 return Ok(());
             }
-            menu::DASHBOARD | menu::PROJECTS | menu::DIAGNOSTICS | menu::DOCKER => {
+            menu::DASHBOARD | menu::PROJECTS | menu::DIAGNOSTICS | menu::DOCKER | menu::REVIEW => {
                 let page = match id {
                     menu::PROJECTS => "projects",
                     menu::DIAGNOSTICS => "diagnostics",
                     menu::DOCKER => "docker",
+                    menu::REVIEW => "servers",
                     _ => "overview",
                 };
                 if let Some(p) = &self.popup {
@@ -59,7 +60,6 @@ impl App {
             menu::CLEAR => Action::Clear,
             menu::EXIT => Action::Exit,
             menu::PICK => return self.send(Command::List),
-            menu::REVIEW => return self.send(Command::Review),
             _ => return Ok(()),
         };
         self.send(Command::Apply(action))

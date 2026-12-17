@@ -56,7 +56,7 @@ export interface DockerItem {
   milli: number
 }
 
-export type Page = 'overview' | 'projects' | 'docker' | 'diagnostics'
+export type Page = 'overview' | 'projects' | 'docker' | 'diagnostics' | 'servers'
 export type DiagnosticAction = 'record' | 'stoprecord' | 'autoenable' | 'autodisable' | 'logfolder'
 
 const loads = ['cpu_pct', 'gpu_pct', 'wsl_cpu_pct', 'group_cpu_pct', 'node_cpu_pct', 'foreground_cpu_pct'] as const
@@ -98,6 +98,23 @@ export interface Status {
   docker?: { items: DockerItem[], pending: number }
 }
 
+export interface Server extends Identity, Metrics {
+  project: string
+  root: string | null
+  parent_pid: number
+  ports: number[]
+  age_seconds: number
+  orphan: boolean
+  agent_worktree: boolean
+  large_private: boolean
+}
+
+export interface ServerScan {
+  scan: number
+  read_only: boolean
+  items: Server[]
+}
+
 interface DesktopWindow {
   close: () => Promise<void>
   minimize: () => Promise<void>
@@ -109,9 +126,10 @@ type Request =
   | { kind: 'status' | 'work' | 'game' | 'theme' | DiagnosticAction }
   | { kind: 'choose', members: Identity[], watch: string[] }
   | { kind: 'docker', items: DockerItem[] }
-type Signal = 'review' | 'painted' | 'loaded'
+  | ({ kind: 'confirmserver', scan: number } & Identity)
+type Signal = 'painted' | 'loaded'
 interface Tauri {
-  core: { invoke: (command: string, args: { request: Request | { kind: Signal | 'projects' | 'containers' | 'containerstats', error?: string } }) => Promise<unknown> }
+  core: { invoke: (command: string, args: { request: Request | { kind: Signal | 'servers' | 'projects' | 'containers' | 'containerstats', error?: string } }) => Promise<unknown> }
   window: { getCurrentWindow: () => DesktopWindow }
 }
 declare global {
@@ -180,7 +198,7 @@ function status(x: unknown): x is Status {
     && (x.error === null || typeof x.error === 'string') && typeof x.light === 'boolean'
     && Array.isArray(x.keys) && x.keys.length === 3 && x.keys.every(k => typeof k === 'boolean')
     && percent(x.cpu) && percent(x.ram) && memory(x.total_ram)
-    && (x.page === 'overview' || x.page === 'projects' || x.page === 'diagnostics' || x.page === 'docker') && integer(x.navigation)
+    && (x.page === 'overview' || x.page === 'projects' || x.page === 'servers' || x.page === 'diagnostics' || x.page === 'docker') && integer(x.navigation)
     && (x.diagnostics === undefined || diagnostics(x.diagnostics))
     && (x.docker === undefined || docker(x.docker))
 }
@@ -208,6 +226,32 @@ export async function getProjects(): Promise<Project[]> {
   if (!Array.isArray(response) || !response.every(project))
     throw new Error(badData)
   return response
+}
+
+function server(s: unknown): s is Server {
+  return record(s) && identity(s) && metrics(s) && numeric(s.cpu_percent)
+    && typeof s.project === 'string' && (s.root === null || (typeof s.root === 'string' && !!s.root))
+    && integer(s.parent_pid) && integer(s.age_seconds)
+    && Array.isArray(s.ports) && s.ports.length > 0 && s.ports.every(p => integer(p) && p > 0 && p <= 65535)
+    && [s.orphan, s.agent_worktree, s.large_private].every(flag => typeof flag === 'boolean')
+}
+
+export async function getServers(): Promise<ServerScan> {
+  const r = await bridge().core.invoke('panel', { request: { kind: 'servers' } })
+  if (!record(r) || !integer(r.scan) || typeof r.read_only !== 'boolean'
+    || !Array.isArray(r.items) || !r.items.every(server))
+    throw new Error(badData)
+  return { scan: r.scan, read_only: r.read_only, items: r.items }
+}
+
+export async function confirmServer(scan: number, { pid, creation }: Identity) {
+  const request = { kind: 'confirmserver', scan, pid, creation } as const
+  const result = await bridge().core.invoke('panel', { request })
+  if (result === null)
+    return null
+  if (!record(result) || result.completed !== pid || !status(result))
+    throw new Error(badData)
+  return result
 }
 
 export async function getContainers(): Promise<Container[]> {

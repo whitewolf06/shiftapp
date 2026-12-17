@@ -1,7 +1,7 @@
 //! The panel inherits exactly two private streams. No listener, port or shared file.
 use super::{docker::DockerCatalog, inventory::Catalog};
 use crate::docker::{Choice, Entry};
-use crate::{projects::Selection, window};
+use crate::{popup::Popup, projects::Selection, window};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{
@@ -39,7 +39,12 @@ pub enum Request {
     },
     Work,
     Game,
-    Review,
+    Servers,
+    ConfirmServer {
+        scan: u32,
+        pid: u32,
+        creation: String,
+    },
     Theme,
     Record,
     StopRecord,
@@ -56,6 +61,7 @@ struct Envelope {
     request: Request,
 }
 
+#[derive(Clone)]
 pub struct Answer {
     id: u64,
     tx: Sender<Value>,
@@ -171,6 +177,32 @@ pub fn start(
     Ok(rx)
 }
 
+impl crate::App {
+    pub(super) fn ui_state(&mut self) -> Value {
+        let Some(conn) = self.panel.connection.as_mut() else {
+            return Value::Null;
+        };
+        let (cpu, ram) = conn.meters.sample();
+        let s = &self.state;
+        let members: Vec<_> = s
+            .members
+            .iter()
+            .map(|(pid, start)| json!({"pid":pid,"creation":start.to_string()}))
+            .collect();
+        json!({
+            "version":env!("CARGO_PKG_VERSION"),
+            "watch":s.roots,"automatic":s.automatic,
+            "active":s.active,"busy":self.pending>0,"members":members,
+            "completed":s.completed,"pending_count":s.pending_count,"title":s.title,"error":s.error,
+            "light":self.popup.as_ref().is_some_and(Popup::light),"keys":self.tray.keys,
+            "cpu":cpu,"ram":ram,"total_ram":conn.meters.total_ram(),
+            "diagnostics":self.diagnostics.status(),
+            "docker":s.docker,
+            "page":conn.page,"navigation":conn.navigation
+        })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -194,6 +226,8 @@ mod tests {
             r#"{"kind":"docker","items":[],"endpoint":"remote"}"#,
             r#"{"kind":"choose","members":[{"pid":7,"creation":134216130449999999}]}"#,
             r#"{"kind":"terminate","pid":55}"#,
+            r#"{"kind":"confirmserver","pid":1,"creation":1,"scan":1}"#,
+            r#"{"kind":"confirmserver","pid":1,"creation":"1","scan":1,"approved":true}"#,
             r#"{"kind":"exit"}"#,
         ] {
             assert!(serde_json::from_str::<Request>(text).is_err());

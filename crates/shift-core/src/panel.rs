@@ -2,15 +2,11 @@
 mod bridge;
 mod docker;
 mod inventory;
+mod servers;
 
-use crate::{
-    App, Config, menu,
-    popup::{Meters, Popup},
-    session::Action,
-    worker::Command,
-};
+use crate::{App, Config, menu, popup::Meters, session::Action, worker::Command};
 use bridge::{Answer, Message, Request};
-use serde_json::{Value, json};
+use serde_json::Value;
 use std::{
     process::{Child, Command as Process, Stdio},
     sync::mpsc::Receiver,
@@ -29,6 +25,7 @@ struct Connection {
     ready: bool,
     meters: Meters,
     reply: Option<Answer>,
+    servers: servers::Catalog,
 }
 
 #[derive(Default)]
@@ -103,6 +100,7 @@ impl Panel {
             ready: false,
             meters: Meters::default(),
             reply: None,
+            servers: servers::Catalog::default(),
         });
         Ok(())
     }
@@ -132,30 +130,6 @@ fn focus(pid: u32) -> bool {
 }
 
 impl App {
-    fn ui_state(&mut self) -> Value {
-        let Some(conn) = self.panel.connection.as_mut() else {
-            return Value::Null;
-        };
-        let (cpu, ram) = conn.meters.sample();
-        let s = &self.state;
-        let members: Vec<_> = s
-            .members
-            .iter()
-            .map(|(pid, start)| json!({"pid":pid,"creation":start.to_string()}))
-            .collect();
-        json!({
-            "version":env!("CARGO_PKG_VERSION"),
-            "watch":s.roots,"automatic":s.automatic,
-            "active":s.active,"busy":self.pending>0,"members":members,
-            "pending_count":s.pending_count,"title":s.title,"error":s.error,
-            "light":self.popup.as_ref().is_some_and(Popup::light),"keys":self.tray.keys,
-            "cpu":cpu,"ram":ram,"total_ram":conn.meters.total_ram(),
-            "diagnostics":self.diagnostics.status(),
-            "docker":s.docker,
-            "page":conn.page,"navigation":conn.navigation
-        })
-    }
-
     fn ui_disconnected(&mut self) {
         let starting = self.panel.loading();
         self.panel.connection = None;
@@ -171,9 +145,20 @@ impl App {
         }
     }
     pub fn ui_request(&mut self) {
-        let Some(connection) = self.panel.connection.as_ref() else {
+        let Some(connection) = self.panel.connection.as_mut() else {
             return;
         };
+        let blocked = self.config.test || self.state.active || self.exiting || self.pending > 0;
+        if let Some((approval, answer)) = connection.servers.answered() {
+            match approval {
+                None => answer.send(Ok(Value::Null)),
+                Some(_) if blocked => {
+                    answer.send(Err("Режим изменился. Повтори проверку в «Работе».".into()))
+                }
+                Some(approved) => self.ui_apply(Action::Finish(approved), answer),
+            }
+            return;
+        }
         let Message {
             request,
             containers,
@@ -187,6 +172,25 @@ impl App {
         };
         if self.exiting || sent.elapsed() > Duration::from_secs(10) {
             answer.send(Err("Команда устарела. Проверь режим в трее.".into()));
+            return;
+        }
+        if matches!(request, Request::Servers) {
+            connection.servers.load(answer, self.config.test);
+            return;
+        }
+        if let Request::ConfirmServer {
+            scan,
+            pid,
+            creation,
+        } = request
+        {
+            if blocked {
+                answer.send(Err("Завершение доступно только в режиме «Работа».".into()));
+            } else {
+                connection
+                    .servers
+                    .ask(scan, pid, &creation, self.hwnd.0 as isize, answer);
+            }
             return;
         }
         if matches!(request, Request::Status) {
@@ -237,14 +241,19 @@ impl App {
                 answer.send(result);
                 return;
             }
-            Request::Review => {
-                answer.send(self.command(menu::REVIEW).map(|_| Value::Null));
-                return;
-            }
-            Request::Status | Request::Projects | Request::Containers | Request::ContainerStats => {
+            Request::Servers
+            | Request::ConfirmServer { .. }
+            | Request::Status
+            | Request::Projects
+            | Request::Containers
+            | Request::ContainerStats => {
                 unreachable!()
             }
         };
+        self.ui_apply(action, answer);
+    }
+
+    fn ui_apply(&mut self, action: Action, answer: Answer) {
         // Only submit when the queue was empty. The next ordered Updated
         // reply is ours even if a hotkey arrives while the worker is busy.
         match self.send(Command::Apply(action)) {

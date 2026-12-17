@@ -74,6 +74,7 @@ impl Link {
     }
 
     pub fn call(&self, request: Value) -> Answer {
+        let confirm = request["kind"] == "confirmserver";
         let transition = matches!(request["kind"].as_str(), Some("game" | "work"));
         let id = self.id.fetch_add(1, Ordering::Relaxed);
         let (tx, rx) = mpsc::sync_channel(1);
@@ -89,6 +90,12 @@ impl Link {
             .try_send(json!({"v":1,"id":id,"request":request}))
             .map_err(|_| "Нет связи с ядром ShiftApp.".to_string())
             .and_then(|_| {
+                // The native dialog waits for a human decision. A disconnect still drops the sender.
+                if confirm {
+                    return rx
+                        .recv()
+                        .unwrap_or_else(|_| Err("Нет связи с ядром ShiftApp.".into()));
+                }
                 rx.recv_timeout(Duration::from_secs(if transition { 30 } else { 12 }))
                     .unwrap_or_else(|_| {
                         Err(if transition {

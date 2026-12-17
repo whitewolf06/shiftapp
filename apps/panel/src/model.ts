@@ -1,9 +1,9 @@
 import type { DiagnosticAction, DockerItem, Identity, Member, Page, Project, Status } from './client'
 import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, watchEffect } from 'vue'
-import { getProjects, getStatus, signal, windowAction } from './client'
+import { confirmServer, getProjects, getStatus, signal, windowAction } from './client'
 import { match, onlyIdentity, same, updateDraft } from './selection'
 
-export const pages = { overview: 'Обзор', projects: 'Проекты', docker: 'Docker', diagnostics: 'Диагностика' }
+export const pages = { overview: 'Обзор', projects: 'Проекты', docker: 'Docker', diagnostics: 'Диагностика', servers: 'Забытые серверы' }
 export const page = ref<Page>('overview')
 export const opened = ref<string | null>(null)
 export const current = shallowRef<Status>()
@@ -105,7 +105,7 @@ export async function refresh() {
 // Do not overwrite a confirmed mode change with an older polling response.
 let version = 0
 
-type Action = 'work' | 'game' | 'choose' | 'review' | 'theme' | DiagnosticAction | { kind: 'docker', items: DockerItem[] }
+type Action = 'work' | 'game' | 'choose' | 'theme' | DiagnosticAction | { kind: 'docker', items: DockerItem[] }
 
 export async function run(kind: Action) {
   if (busy.value || (kind === 'choose' && (locked.value || missing.value)) || (typeof kind === 'object' && game.value))
@@ -115,10 +115,6 @@ export async function run(kind: Action) {
   actionError.value = ''
   version++
   try {
-    if (kind === 'review') {
-      await signal(kind)
-      return
-    }
     const result = await getStatus(typeof kind === 'object' ? kind
       : kind === 'choose' ? { kind, members: draft.value.map(onlyIdentity), watch: roots.value } : { kind })
     read(result)
@@ -131,6 +127,25 @@ export async function run(kind: Action) {
   finally {
     pending.value = false
     switching.value = false
+  }
+}
+
+export async function askServer(scan: number, item: Identity) {
+  if (busy.value || game.value)
+    return false
+  pending.value = true
+  actionError.value = ''
+  version++
+  try {
+    const result = await confirmServer(scan, item)
+    if (!result)
+      return false
+    read(result)
+    void refresh()
+    return true
+  }
+  finally {
+    pending.value = false
   }
 }
 

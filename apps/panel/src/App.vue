@@ -12,12 +12,14 @@ import { busy, changed, chosen, control, current, dark, error, game, group, navi
 import Overview from './Overview.vue'
 import Projects from './Projects.vue'
 import { root } from './selection'
+import Servers from './Servers.vue'
 
 const items = [
   { key: 'overview', icon: LayoutDashboard },
   { key: 'projects', icon: Folders },
   { key: 'docker', icon: Container },
   { key: 'diagnostics', icon: Activity },
+  { key: 'servers', icon: Clock3 },
 ] as const
 const shortcuts = [['Работа', 'F9', 1], ['Сменить режим', 'F10', 0], ['Игра', 'F11', 2]] as const
 const maximized = ref(false)
@@ -64,12 +66,6 @@ onUnmounted(() => {
             v-if="item.key === 'diagnostics' && current?.diagnostics?.recording"
             class="recording" title="Идёт запись" data-testid="recording"
           />
-        </button>
-        <button
-          class="row nav" :disabled="busy" title="Проверить забытые серверы в меню Windows"
-          aria-label="Забытые серверы" @click="run('review')"
-        >
-          <Clock3 :size="18" /><span>Забытые серверы</span>
         </button>
       </nav>
       <section class="saved">
@@ -137,6 +133,7 @@ onUnmounted(() => {
         <Overview v-if="page === 'overview'" />
         <Projects v-else-if="page === 'projects'" />
         <Docker v-else-if="page === 'docker'" />
+        <Servers v-else-if="page === 'servers'" :key="current?.navigation" />
         <Diagnostics v-else />
       </main>
     </div>

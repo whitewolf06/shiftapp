@@ -5,6 +5,7 @@ import { chromium, expect } from '@playwright/test'
 import { checkDiagnostics } from './diagnostics.mjs'
 import { checkDocker } from './docker.mjs'
 import { installTestClient } from './mock.mjs'
+import { checkServers } from './servers.mjs'
 
 async function verifyPanel() {
   const output = '../../target/panel/'
@@ -36,7 +37,7 @@ async function verifyPanel() {
       await expect(badge).toBeInViewport({ ratio: 1 })
       await page.mouse.move(0, 0)
       await page.evaluate(() => document.fonts.ready)
-      const clipping = await page.evaluate(() => [...document.querySelectorAll('.listing, main, .grid, aside, .toolbar, .diagnostics .surface')]
+      const clipping = await page.evaluate(() => [...document.querySelectorAll('.listing, main, .grid, aside, .toolbar, .diagnostics .surface, .servers article')]
         .filter(el => el.scrollWidth > el.clientWidth + 1).map(el => el.className))
       assert.deepEqual(clipping, [])
       await page.screenshot({ path: `${output + name  }.png` })
@@ -94,7 +95,7 @@ async function verifyPanel() {
     await page.getByTestId('apply').click()
     await page.getByTestId('choose').waitFor()
     await checkDocker(page, button, check, capture)
-    await button('Забытые серверы').click()
+    await checkServers(page, button, capture)
     await page.evaluate(() => { window.fixture.state.keys = null })
     await expect(page.getByRole('alert')).toContainText('ответ ядра')
     await expect(page.getByTestId('choose')).toBeDisabled()
@@ -106,7 +107,7 @@ async function verifyPanel() {
     await expect(page.getByRole('heading', { name: 'Проекты' })).toBeVisible()
     await button('Закрыть панель').click()
     const calls = await page.evaluate(() => window.fixture.actions)
-    assert.ok(calls.includes('close') && calls.includes('review'))
+    assert.ok(calls.includes('close') && calls.includes('servers') && !calls.includes('review'))
     await page.goto('http://panel.test/index.html?new#failed')
     await page.waitForFunction(() => window.fixture.actions.includes('loaded'))
     assert.equal(await page.evaluate(() => window.fixture.error), 'Ошибка чтения списка')

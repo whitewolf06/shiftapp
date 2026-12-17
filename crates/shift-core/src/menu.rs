@@ -3,9 +3,7 @@ use crate::{
     tray::{self, Tray},
 };
 mod picker;
-mod review;
 pub use picker::choose;
-pub use review::review;
 use windows::{
     Win32::{
         Foundation::{HWND, LPARAM, POINT, WPARAM},

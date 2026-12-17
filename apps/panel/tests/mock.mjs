@@ -51,6 +51,14 @@ export function installTestClient(version) {
     container('8cdd309ff587', 'catalog-preview-1', { running: false }),
     container('bf1bb1d2cbb5', 'catalog-background-jobs-with-a-long-service-name-1', { nano: 100_000_000 }),
   ]
+  const servers = [
+    { ...member(8124, 5173, 0.1, 1746, 22600), project: 'whiteui', root: 'C:\\Example\\whiteui',
+      age_seconds: 120300, orphan: true, agent_worktree: false, large_private: true },
+    { ...member(7421, 5174, 0.3, 416, 654), project: 'aikariv2', root: 'C:\\Example\\.codex\\worktrees\\98de\\aikariv2',
+      age_seconds: 42660, orphan: false, agent_worktree: true, large_private: false },
+    { ...member(2391, 4000, 0, 198, 245), project: 'Проект не определён', root: null,
+      age_seconds: 24000, orphan: true, agent_worktree: false, large_private: false },
+  ]
   const actions = []
   const stats = {
     processors: 16, wsl_cpu: 183.3, wsl_ram: 5.2e9,
@@ -58,7 +66,7 @@ export function installTestClient(version) {
       id, started, cpu: [73.7, 52.8, 9.1, 0, null, 0.9][i], ram: [345e6, 154e6, 1.3e9, 215e6, null, 76e6][i],
     })),
   }
-  window.fixture = { state, list, actions, containers, stats }
+  window.fixture = { state, list, actions, containers, stats, servers, scan: 0 }
   window.__TAURI__ = {
     window: {
       getCurrentWindow: () => ({
@@ -80,6 +88,23 @@ export function installTestClient(version) {
           throw new Error('Ошибка чтения списка')
         if (kind === 'projects')
           return structuredClone(list)
+        if (kind === 'servers') {
+          const fixture = window.fixture
+          if (fixture.serverError)
+            throw new Error(fixture.serverError)
+          return { scan: ++fixture.scan, items: structuredClone(servers), read_only: !!fixture.readOnly }
+        }
+        if (kind === 'confirmserver') {
+          const fixture = window.fixture
+          fixture.lastQuestion = request
+          const i = servers.findIndex(s => s.pid === request.pid && s.creation === request.creation)
+          if (i < 0 || !servers[i].root || request.scan !== fixture.scan || state.active || fixture.readOnly)
+            throw new Error('Список устарел')
+          if (!fixture.approved)
+            return null
+          servers.splice(i, 1)
+          return structuredClone({ ...state, completed: request.pid })
+        }
         if (kind === 'containerstats') {
           const fixture = window.fixture
           if (fixture.statsError)

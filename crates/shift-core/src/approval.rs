@@ -9,7 +9,7 @@ use crate::{
 };
 use std::time::{Duration, Instant};
 use windows::{
-    Win32::{Foundation::HWND, UI::WindowsAndMessaging::*},
+    Win32::UI::WindowsAndMessaging::*,
     core::{HSTRING, w},
 };
 
@@ -34,7 +34,7 @@ fn decision(server: Finding, answer: MESSAGEBOX_RESULT) -> Option<Approval> {
     })
 }
 
-pub fn ask(hwnd: HWND, server: Finding) -> Option<Approval> {
+pub fn ask(server: Finding) -> Option<Approval> {
     let root = server.root.as_deref()?;
     let prompt = HSTRING::from(format!(
         "Принудительно завершить node.exe с PID {}?\n\nПроект — {}\nПапка — {}\nПорты — {}\n{}\n\nСервер перестанет отвечать. Несохранённые данные процесса могут потеряться. Вернуть его через режим «Работа» не получится.\n\nЗавершить только этот процесс?",
@@ -44,14 +44,14 @@ pub fn ask(hwnd: HWND, server: Finding) -> Option<Approval> {
         server.port_text(),
         server.memory_text()
     ));
-    // SAFETY: the owner is our tray window on this thread. The prompt remains
-    // live until the modal dialog returns. No, Cancel, Escape and errors all deny.
+    // SAFETY: this dialog owns its thread. No foreign window handle is accepted.
+    // The prompt stays live for the call. No, Cancel, Escape and errors all deny.
     let answer = unsafe {
         MessageBoxW(
-            Some(hwnd),
+            None,
             &prompt,
             w!("ShiftApp · Подтверждение"),
-            DIALOG_STYLE,
+            DIALOG_STYLE | MB_SETFOREGROUND,
         )
     };
     decision(server, answer)
