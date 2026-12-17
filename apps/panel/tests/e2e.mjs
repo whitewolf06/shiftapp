@@ -66,8 +66,30 @@ async function verifyPanel() {
     await expect(page.getByText('К восстановлению · 3 процесса')).toBeVisible()
     await expect(page.getByRole('heading', { name: 'Игра' })).toBeVisible()
     await capture('game')
+    // A build was picked up while the overview was open. Opening Projects should
+    // refresh its inventory without the user having to request a new sample.
+    await page.evaluate(() => {
+      const { state, list } = window.fixture
+      const job = { pid: 9333, creation: '133456789012349333' }
+      state.members.push(job)
+      state.pending_count++
+      state.automatic = 1
+      list[1].members.push({ ...list[1].members[0], ...job, eligible: false, ports: [] })
+    })
+    await expect(page.getByText(/Подхвачено автоматически · 1/)).toBeVisible()
     await page.getByTestId('projects').click()
     await expect(check('whitelife')).toBeDisabled()
+    await page.getByTestId('expand-9021').click()
+    await expect(check('PID 9333')).toBeChecked()
+    await expect(check('PID 9333')).toBeDisabled()
+    await page.evaluate(() => {
+      const { state, list } = window.fixture
+      state.members.pop()
+      state.pending_count--
+      state.automatic = 0
+      list[1].members.pop()
+    })
+    await expect(check('PID 9333')).toHaveCount(0)
     await button('Вернуться к работе').click()
     await expect(check('whitelife')).toBeEnabled()
     const search = page.getByRole('textbox').first()

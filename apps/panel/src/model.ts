@@ -43,11 +43,16 @@ export const available = computed(() => {
 export const missing = computed(() => draft.value.filter(item => !available.value(item)).length)
 export const history = shallowRef<{ at: number, cpu: number | null, ram: number | null }[]>([])
 
+// Keep the project table current without sampling every process on other pages.
+let projectsDirty = false
+
 export function navigate(next: Page, focus: string | null = null) {
   if (page.value !== next)
     reset()
   opened.value = focus
   page.value = next
+  if (next === 'projects' && projectsDirty)
+    void refresh()
 }
 
 export function mark(p: Project, value: boolean, member?: Member) {
@@ -73,8 +78,11 @@ function read(state: Status) {
   current.value = state
   if (!previous || state.active !== previous.active || membersChanged || !sameRoots(state.watch ?? [], previous.watch ?? []))
     reset()
-  if (previous?.active && state.active && membersChanged && page.value === 'projects')
-    void refresh()
+  if (previous && state.active && membersChanged) {
+    projectsDirty = true
+    if (page.value === 'projects')
+      void refresh()
+  }
   connectionError.value = ''
   if (previous?.active && !state.active)
     void refresh()
@@ -85,8 +93,11 @@ function message(e: unknown) {
 }
 
 export async function refresh() {
-  if (loading.value)
+  if (loading.value) {
+    projectsDirty = true
     return
+  }
+  projectsDirty = false
   loading.value = true
   try {
     projects.value = await getProjects()
@@ -99,6 +110,8 @@ export async function refresh() {
   }
   finally {
     loading.value = false
+    if (projectsDirty && (page.value === 'projects' || !game.value))
+      void refresh()
   }
 }
 

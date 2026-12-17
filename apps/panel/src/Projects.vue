@@ -6,7 +6,7 @@ import { computed, nextTick, ref, watch } from 'vue'
 import Empty from './Empty.vue'
 import Mark from './Mark.vue'
 import { busy, changed, checked, chosen, draft, dropMissing, game, inventoryError, locked, mark, missing,
-  opened, projects, reset, roots, run } from './model'
+  opened, projects, reset, roots, run, watched } from './model'
 import Refresh from './Refresh.vue'
 import { id, memory, percent, processes, root } from './selection'
 
@@ -15,7 +15,7 @@ const filter = ref('all')
 const options = [{ value: 'all', label: 'Все проекты' }, { value: 'group', label: 'В группе' }]
 const rows = computed(() => projects.value.filter(p => {
   const q = query.value.toLowerCase().trim()
-  return (filter.value === 'all' || p.members.some(chosen.value))
+  return (filter.value === 'all' || p.members.some(chosen.value) || watched.value.includes(root(p)))
     && [p.name, p.root, ...p.members.map(j => [j.name, j.pid, ...j.ports].join(' '))].join(' ').toLowerCase().includes(q)
 }))
 const expanded = (p: Project) => opened.value === root(p) || Boolean(query.value.trim())
@@ -38,7 +38,7 @@ watch(opened, async focus => {
     <div class="row context">
       <LockKeyhole v-if="game" :size="16" /><Info v-else :size="16" />
       {{ game ? roots.length ? 'Следим за новыми сборками и тестами. Менять выбор можно в «Работе».' : 'Чтобы изменить группу, вернись в «Работу».'
-        : 'Отметь весь проект, чтобы снижать приоритет и у новых сборок и тестов. Можно выбрать только отдельные PID.' }}
+        : 'Отметь проект целиком, и ShiftApp снизит приоритет новых сборок и тестов. Можно выбрать и отдельные процессы.' }}
     </div>
     <div class="row spread toolbar">
       <WlInput v-model="query" placeholder="Поиск по проекту, PID или порту" aria-label="Поиск по проектам" clearable>
