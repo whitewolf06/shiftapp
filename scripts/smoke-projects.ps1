@@ -3,7 +3,8 @@
 param(
     [switch]$WithShift,
     [string]$Exe = (Join-Path $PSScriptRoot '../target/release/shift-core.exe'),
-    [ValidateRange(1, 1000)][int]$Cycles = 20
+    [ValidateRange(1, 1000)][int]$Cycles = 20,
+    [ValidateRange(5, 300)][int]$WatchSeconds = 5
 )
 
 Set-StrictMode -Version Latest
@@ -31,7 +32,7 @@ if (-not ('ShiftProjects.Window' -as [type])) {
 
 . (Join-Path $PSScriptRoot 'lib/WatchProbe.ps1')
 
-function Start-FixtureNode([string]$ProjectRoot, [string]$Subdir, [string]$Priority, [string]$FileName = 'worker.cjs') {
+function Start-FixtureNode([string]$ProjectRoot, [string]$Subdir, [string]$Priority, [string]$FileName = 'worker.cjs', [string]$Isolation = '') {
     $dir = Join-Path $ProjectRoot $Subdir
     $null = [IO.Directory]::CreateDirectory($dir)
     $scriptPath = Join-Path $dir $FileName
@@ -43,6 +44,11 @@ setTimeout(() => process.exit(0), 900000);
     $info.UseShellExecute = $false
     $info.CreateNoWindow = $true
     $info.WorkingDirectory = $dir
+    if ($Isolation) {
+        # Run the built-in test runner in one process, without detached test children.
+        $info.ArgumentList.Add('--test')
+        $info.ArgumentList.Add($Isolation)
+    }
     $info.ArgumentList.Add($scriptPath)
     $null = $info.Environment.Remove('NODE_OPTIONS')
     $null = $info.Environment.Remove('NODE_PATH')

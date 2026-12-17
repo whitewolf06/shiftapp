@@ -13,13 +13,19 @@ function Wait-ObservedPriority([Diagnostics.Process]$Child, [string]$Priority) {
 function Test-ProjectWatch {
     $null = Invoke-ProjectToggle 'game'
     $core = $session.Core
+    # Exclude the initial inventory from the steady-state measurement.
+    [Threading.Thread]::Sleep(3000)
     $core.Refresh()
     $cpu = $core.TotalProcessorTime
     $timer = [Diagnostics.Stopwatch]::StartNew()
-    [Threading.Thread]::Sleep(5000)
-    $core.Refresh()
+    $peak = $core.WorkingSet64
+    for ($i = 0; $i -lt $WatchSeconds; $i++) {
+        [Threading.Thread]::Sleep(1000)
+        $core.Refresh()
+        $peak = [Math]::Max($peak, $core.WorkingSet64)
+    }
     $cost = ($core.TotalProcessorTime - $cpu).TotalMilliseconds * 100 / $timer.ElapsedMilliseconds / [Environment]::ProcessorCount
-    $memory = $core.WorkingSet64
+    $watchTime = $timer.Elapsed.TotalSeconds
     Start-FixtureNode $other 'worker' Normal 'vitest.mjs'
     $otherTask = $nodes[-1]
     Start-FixtureNode $project 'server' Normal
@@ -39,7 +45,14 @@ function Test-ProjectWatch {
     $runner.PriorityClass = 'BelowNormal'
     $null = Invoke-ProjectToggle 'work'
     $null = Wait-ObservedPriority $runner AboveNormal
-    Start-FixtureNode $project 'после игры' Normal 'vitest.mjs'
+    # Node 22 and newer can run the test file in the retained, verifiable process.
+    $helpText = (& $node --help) -join [Environment]::NewLine
+    $isolation = [regex]::Match($helpText, '--(?:experimental-)?test-isolation(?==)').Value
+    if ($isolation) {
+        Start-FixtureNode $project 'после игры' Normal 'worker.test.cjs' "$isolation=none"
+    } else {
+        Start-FixtureNode $project 'после игры' Normal 'vitest.mjs'
+    }
     $later = $nodes[-1]
     [Threading.Thread]::Sleep(950)
     $null = Wait-ObservedPriority $later Normal
@@ -56,8 +69,10 @@ function Test-ProjectWatch {
     Close-ProjectCore
     [ordered]@{
         observed_ms = $elapsed
-        watch_cpu_5s_pct = [Math]::Round($cost, 4)
-        watch_ws_bytes = $memory
+        next_game_runner = if ($isolation) { 'node --test' } else { 'vitest fixture' }
+        watch_seconds = [Math]::Round($watchTime, 2)
+        watch_cpu_pct = [Math]::Round($cost, 4)
+        watch_max_ws_bytes = $peak
         control_project = 'unchanged'
         control_server = 'unchanged'
         crash_recovery = 'pass'
