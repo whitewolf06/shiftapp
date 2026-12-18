@@ -1,6 +1,7 @@
 #![windows_subsystem = "windows"]
 mod lifetime;
 mod link;
+mod picker;
 
 use link::Link;
 use serde_json::{Value, json};
@@ -46,6 +47,15 @@ async fn panel(
             )?;
         }
         return Ok(Value::Null);
+    }
+    if request["kind"] == "pickgame" {
+        if test.inner().is_some() {
+            return Ok(Value::Null);
+        }
+        let owner = window.hwnd().map_err(|e| e.to_string())?.0 as isize;
+        return tauri::async_runtime::spawn_blocking(move || picker::choose(owner))
+            .await
+            .map_err(|e| e.to_string())?;
     }
     let link = link.inner().clone();
     tauri::async_runtime::spawn_blocking(move || link.call(request))

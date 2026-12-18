@@ -104,11 +104,19 @@ fn main() {
         thread::sleep(Duration::from_millis(100));
     }
     assert!(sampled);
+    assert_eq!(game["data"]["report"][0]["ok"],true);
+    assert!(request(501,json!({"kind":"mark"}))["error"].is_null());
+    let history=request(502,json!({"kind":"history","file":null,"at":null}));
+    assert_eq!(history["data"]["marks"].as_array().unwrap().len(),1);
+    assert!(history["data"]["rows"].as_array().unwrap().iter().any(|r|r["mark"]=="1" && r["game"]=="1"));
+    assert!(request(503,json!({"kind":"startup","on":true}))["error"].is_string());
     assert!(game["data"]["active"] == true && game["data"]["pending_count"] == 1);
     assert!(request(6, json!({"kind":"choose","members":[]}))["error"].is_string());
     checkpoint(&dir, "game");
     let work = request(7, json!({"kind":"work"}));
     assert_eq!(work["data"]["diagnostics"]["recording"],false);
+    assert_eq!(work["data"]["report"][0]["ok"],true);
+    assert!(request(504,json!({"kind":"mark"}))["error"].is_string());
     assert_eq!(request(12,json!({"kind":"autodisable"}))["data"]["diagnostics"]["auto"],false);
     assert_eq!(request(13,json!({"kind":"record"}))["data"]["diagnostics"]["recording"],true);
     assert_eq!(request(14,json!({"kind":"stoprecord"}))["data"]["diagnostics"]["recording"],false);

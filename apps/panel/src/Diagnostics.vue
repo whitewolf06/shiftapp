@@ -70,19 +70,19 @@ function temperature(value?: number | null) {
           {{ log.recording ? 'Остановить запись' : 'Начать запись' }}
         </WlButton>
       </div>
-      <div class="auto">
+      <div class="row auto spread">
         <WlSwitch
           :model-value="log.auto" :disabled="busy"
           @update:model-value="value => run(value ? 'autoenable' : 'autodisable')"
         >
           Записывать при переходе в «Игру»
         </WlSwitch>
-      </div>
-      <div v-if="log.recording" class="row auto">
-        <WlButton :disabled="busy" @click="run('mark')">
-          Отметить зависание
-        </WlButton>
-        <span class="muted">{{ current?.mark_key ? 'Ctrl + Alt + F8' : 'Клавиша недоступна' }} · Меток {{ log.marks ?? 0 }}</span>
+        <div v-if="log.recording" class="row">
+          <WlButton size="sm" :disabled="busy" @click="run('mark')">
+            Отметить зависание
+          </WlButton>
+          <span class="muted">{{ current?.mark_key ? 'Ctrl + Alt + F8' : 'Клавиша недоступна' }} · Меток {{ log.marks ?? 0 }}</span>
+        </div>
       </div>
       <p v-if="log.error" role="alert">
         {{ log.error }}
@@ -157,11 +157,6 @@ function temperature(value?: number | null) {
       </section>
     </div>
 
-    <section v-if="data?.cores || data?.growth || data?.top_cpu" class="surface storage">
-      <h3>Сейчас на компьютере</h3>
-      <LoadDetails :data="data" />
-    </section>
-    <History />
     <section class="row spread surface storage">
       <div>
         <h3 class="row">
@@ -179,11 +174,18 @@ function temperature(value?: number | null) {
         Открыть папку
       </WlButton>
     </section>
+    <section v-if="data?.cores || data?.growth || data?.top_cpu" class="surface storage-live">
+      <h3>Сейчас на компьютере</h3>
+      <LoadDetails :data="data" />
+    </section>
+    <History />
   </div>
 </template>
 
 <style scoped>
 .controls, .storage, .readings, .sources { padding:17px 20px }
+.storage-live { padding:16px; margin-top:14px }
+.controls .auto { flex-wrap:wrap; gap:6px; font-size:13px }
 .controls { background:linear-gradient(105deg,var(--wl-bg-raised) 55%,var(--wl-accent-soft)) }
 .controls .row, .storage { gap:14px }
 .controls .wl-btn, .storage .wl-btn { flex:none }
@@ -218,7 +220,10 @@ tbody tr { border-top:1px solid var(--line); height:43px }
   .controls, .storage, .readings, .sources { padding:9px 14px }
   .auto, .readings h3:not(:first-child) { margin-top:6px; padding-top:6px }
   .section-head { margin:8px 0 5px }
-  .storage { margin-top:9px }
+  .storage { margin-top:7px; padding-block:6px }
+  .storage p { font-size:12px; margin-top:1px }
+  .controls .auto .row { gap:8px; font-size:12px }
+  .controls .auto .wl-btn { height:26px }
   .sources p { margin-top:7px }
   tbody tr { height:34px }
 }

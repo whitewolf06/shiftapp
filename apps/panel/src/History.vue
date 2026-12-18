@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import type { Archive } from './history'
 import { WlButton } from 'legato-ui'
-import { computed, ref, shallowRef } from 'vue'
+import { computed, nextTick, ref, shallowRef } from 'vue'
 import { compare, getArchive, load, path } from './history'
 import LoadDetails from './LoadDetails.vue'
 import { percent } from './selection'
 
+const container = ref<HTMLElement>()
 const data = shallowRef<Archive>()
 const loading = ref(false)
 const error = ref('')
@@ -28,6 +29,9 @@ async function show(file: string | null = null, at: number | null = null) {
   try {
     const result = await getArchive(file, at)
     data.value = result
+    await nextTick()
+    if (!file && result.file)
+      container.value?.scrollIntoView({ block: 'start' })
     cursor.value = Math.max(0, Math.min(result.rows.length - 1, (at ?? result.marks.at(-1) ?? result.count) - result.start))
   }
   catch (e) {
@@ -44,7 +48,7 @@ function point(e: MouseEvent) {
 </script>
 
 <template>
-  <section class="surface past">
+  <section ref="container" class="surface past">
     <div class="row spread">
       <h2>История и зависания</h2>
       <WlButton :disabled="loading" @click="show()">

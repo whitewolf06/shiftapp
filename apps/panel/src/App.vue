@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { Activity, BriefcaseBusiness, Clock3, Container, Copy, Folders, Gamepad2, Keyboard, LayoutDashboard, Minus,
-  Moon, PanelBottomOpen, Square, SquarePen, Sun, X } from '@lucide/vue'
+import { Activity, BriefcaseBusiness, Clock3, Container, Copy, Folders, Gamepad2, Keyboard, LayoutDashboard, Minus, Moon,
+  PanelBottomOpen, Square, SquarePen, Sun, X, Zap } from '@lucide/vue'
 import { WlDialog } from 'legato-ui'
-import { nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import { defineAsyncComponent, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import Brand from './Brand.vue'
 import Diagnostics from './Diagnostics.vue'
 import Docker from './Docker.vue'
@@ -14,12 +14,14 @@ import Projects from './Projects.vue'
 import { root } from './selection'
 import Servers from './Servers.vue'
 
+const Automation = defineAsyncComponent(() => import('./Automation.vue'))
 const items = [
   { key: 'overview', icon: LayoutDashboard },
   { key: 'projects', icon: Folders },
   { key: 'docker', icon: Container },
   { key: 'diagnostics', icon: Activity },
   { key: 'servers', icon: Clock3 },
+  { key: 'automation', icon: Zap },
 ] as const
 const shortcuts = [['Работа', 'F9', 1], ['Сменить режим', 'F10', 0], ['Игра', 'F11', 2]] as const
 const maximized = ref(false)
@@ -134,6 +136,7 @@ onUnmounted(() => {
         <Projects v-else-if="page === 'projects'" />
         <Docker v-else-if="page === 'docker'" />
         <Servers v-else-if="page === 'servers'" :key="current?.navigation" />
+        <Automation v-else-if="page === 'automation'" />
         <Diagnostics v-else />
       </main>
     </div>

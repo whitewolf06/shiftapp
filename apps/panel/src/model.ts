@@ -1,9 +1,10 @@
 import type { DiagnosticAction, DockerItem, Identity, Member, Page, Project, Status } from './client'
+import type { Settings } from './rules'
 import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, watchEffect } from 'vue'
 import { confirmServer, getProjects, getStatus, signal, windowAction } from './client'
 import { match, onlyIdentity, same, updateDraft } from './selection'
 
-export const pages = { overview: 'Обзор', projects: 'Проекты', docker: 'Docker', diagnostics: 'Диагностика', servers: 'Забытые серверы' }
+export const pages = { automation: 'Автоматика', overview: 'Обзор', projects: 'Проекты', docker: 'Docker', diagnostics: 'Диагностика', servers: 'Забытые серверы' }
 export const page = ref<Page>('overview')
 export const opened = ref<string | null>(null)
 export const current = shallowRef<Status>()
@@ -118,7 +119,7 @@ export async function refresh() {
 // Do not overwrite a confirmed mode change with an older polling response.
 let version = 0
 
-type Action = 'work' | 'game' | 'choose' | 'theme' | DiagnosticAction | { kind: 'docker', items: DockerItem[] }
+type Action = 'work' | 'game' | 'choose' | 'theme' | 'resume' | Settings | DiagnosticAction | { kind: 'docker', items: DockerItem[] }
 
 export async function run(kind: Action) {
   if (busy.value || (kind === 'choose' && (locked.value || missing.value)) || (typeof kind === 'object' && game.value))

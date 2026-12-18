@@ -27,6 +27,7 @@ pub const DIAGNOSTICS: usize = 112;
 pub const RECORD: usize = 113;
 pub const STOP_RECORD: usize = 114;
 pub const DOCKER: usize = 115;
+pub const RESUME: usize = 116;
 struct Popup(HMENU);
 impl Popup {
     fn new() -> Result<Self, String> {
@@ -146,6 +147,9 @@ fn build(
         has_target,
     )?;
     menu.blank()?;
+    if state.automation.held && !state.active {
+        menu.add(RESUME, "Вернуть автоматическое переключение", MF_STRING)?;
+    }
     menu.add(DASHBOARD, "Открыть ShiftApp", MF_STRING)?;
     menu.add(PROJECTS, "Игровая группа…", MF_STRING)?;
     menu.add(DOCKER, "Контейнеры Docker…", MF_STRING)?;

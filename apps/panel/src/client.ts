@@ -1,3 +1,6 @@
+import type { Automation, Settings } from './rules'
+import { validRules } from './rules'
+
 // FILETIME exceeds Number.MAX_SAFE_INTEGER. The core owns process identity.
 export interface Identity {
   pid: number
@@ -56,7 +59,7 @@ export interface DockerItem {
   milli: number
 }
 
-export type Page = 'overview' | 'projects' | 'docker' | 'diagnostics' | 'servers'
+export type Page = 'overview' | 'projects' | 'docker' | 'diagnostics' | 'servers' | 'automation'
 export type DiagnosticAction = 'record' | 'stoprecord' | 'autoenable' | 'autodisable' | 'logfolder' | 'mark'
 
 const loads = ['cpu_pct', 'gpu_pct', 'wsl_cpu_pct', 'group_cpu_pct', 'node_cpu_pct', 'foreground_cpu_pct'] as const
@@ -80,6 +83,7 @@ interface Diagnostics {
 
 export interface Status {
   version?: string
+  automation?: Automation
   active: boolean
   busy: boolean
   members: Identity[]
@@ -126,8 +130,10 @@ interface DesktopWindow {
 }
 
 type Request =
+  | Settings
+  | { kind: 'pickgame' }
   | { kind: 'history', file: string | null, at: number | null }
-  | { kind: 'status' | 'work' | 'game' | 'theme' | DiagnosticAction }
+  | { kind: 'status' | 'work' | 'game' | 'theme' | 'resume' | DiagnosticAction }
   | { kind: 'choose', members: Identity[], watch: string[] }
   | { kind: 'docker', items: DockerItem[] }
   | ({ kind: 'confirmserver', scan: number } & Identity)
@@ -196,6 +202,7 @@ function docker(x: unknown): x is Status['docker'] {
 
 function status(x: unknown): x is Status {
   return record(x) && typeof x.active === 'boolean' && typeof x.busy === 'boolean'
+    && (x.automation === undefined || validRules(x.automation))
     && (x.version === undefined || (typeof x.version === 'string' && /^\d+\.\d+\.\d+(?:[-+][\w.+-]+)?$/.test(x.version)))
     && Array.isArray(x.members) && x.members.every(identity)
     && (x.report === undefined || (Array.isArray(x.report) && x.report.every((r: unknown) =>
@@ -207,7 +214,7 @@ function status(x: unknown): x is Status {
     && (x.mark_key === undefined || typeof x.mark_key === 'boolean')
     && Array.isArray(x.keys) && x.keys.length === 3 && x.keys.every(k => typeof k === 'boolean')
     && percent(x.cpu) && percent(x.ram) && memory(x.total_ram)
-    && (x.page === 'overview' || x.page === 'projects' || x.page === 'servers' || x.page === 'diagnostics' || x.page === 'docker') && integer(x.navigation)
+    && (x.page === 'automation' || x.page === 'overview' || x.page === 'projects' || x.page === 'servers' || x.page === 'diagnostics' || x.page === 'docker') && integer(x.navigation)
     && (x.diagnostics === undefined || diagnostics(x.diagnostics))
     && (x.docker === undefined || docker(x.docker))
 }

@@ -213,6 +213,9 @@ impl App {
             return;
         }
         let action = match request {
+            Request::Configure { rules } => Action::Configure(rules),
+            Request::Startup { on } => Action::Startup(on),
+            Request::Resume => Action::Resume,
             Request::Docker { .. } => Action::Docker(containers),
             Request::Record
             | Request::Mark

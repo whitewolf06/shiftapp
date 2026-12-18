@@ -1,4 +1,7 @@
+mod automation;
 mod selection;
+mod startup;
+pub(crate) use automation::Rules;
 mod settings;
 use crate::approval::Approval;
 use crate::config::Config;
@@ -11,6 +14,9 @@ use std::{collections::BTreeSet, path::PathBuf};
 
 #[derive(Debug)]
 pub enum Action {
+    Configure(Rules),
+    Startup(bool),
+    Resume,
     Choose(Selection),
     Docker(Vec<docker::Entry>),
     Finish(Approval),
@@ -24,6 +30,7 @@ pub enum Action {
 
 #[derive(Default)]
 pub struct State {
+    pub automation: automation::Status,
     pub docker: docker::Status,
     pub report: Vec<shift_core::profile::Outcome>,
     pub target: Option<u32>,
@@ -39,6 +46,7 @@ pub struct State {
 }
 
 pub struct Session {
+    auto: automation::Auto,
     dir: PathBuf,
     load_settings: bool,
     engine: Engine,
@@ -53,6 +61,7 @@ pub struct Session {
 impl Session {
     pub fn open(config: &Config) -> (Self, State) {
         let mut session = Self {
+            auto: automation::Auto::open(&config.dir, config.test),
             dir: config.dir.clone(),
             load_settings: config.pid.is_none() && config.project.is_none(),
             engine: Engine::new(config.dir.clone()),
@@ -103,6 +112,7 @@ impl Session {
             ),
         };
         State {
+            automation: self.auto.status.clone(),
             docker,
             report: self
                 .engine
@@ -126,6 +136,16 @@ impl Session {
     }
 
     pub fn apply(&mut self, action: Action) -> State {
+        if matches!(action, Action::Work | Action::Game | Action::Toggle) {
+            self.auto.manual(
+                matches!(action, Action::Work)
+                    || (matches!(action, Action::Toggle) && self.active()),
+            );
+        }
+        self.execute(action)
+    }
+
+    fn execute(&mut self, action: Action) -> State {
         use Action::*;
         let closing = matches!(action, Exit);
         if matches!(action, Work | Toggle | Exit) || (matches!(action, Game) && !self.active()) {
@@ -134,9 +154,18 @@ impl Session {
         }
         let mut completed = None;
         let result = match action {
-            Choose(_) | Docker(_) | Clear | Demo if self.active() || self.recovering => {
+            Configure(_) | Resume | Choose(_) | Docker(_) | Clear | Demo
+                if self.active() || self.recovering =>
+            {
                 Err("Сначала верни режим «Работа».".into())
             }
+            Configure(rules) => self.auto.configure(&self.dir, rules),
+            Resume => {
+                self.auto.resume();
+                Ok(())
+            }
+            Startup(on) => startup::change(on, self.auto.status.isolated)
+                .map(|now| self.auto.status.startup = now),
             Choose(group) => self.choose(group, true),
             Docker(entries) => self.docker.choose_and_save(entries, |items| {
                 settings::store(&self.dir, settings::DOCKER, &items)
@@ -172,11 +201,10 @@ impl Session {
         self.engine.active() || self.docker.active() || self.monitor.is_some()
     }
 
-    pub fn watching(&self) -> bool {
-        self.monitor.is_some()
-    }
-
     pub fn observe(&mut self) -> Option<State> {
+        if let Some(state) = self.detect() {
+            return Some(state);
+        }
         let changes = self.monitor.as_mut()?.next()?;
         let result = changes.and_then(|c| self.engine.follow(&c.started, &c.ended));
         Some(self.snapshot(result, false))

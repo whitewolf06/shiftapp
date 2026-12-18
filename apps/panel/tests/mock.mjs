@@ -28,6 +28,8 @@ export function installTestClient(version) {
   const state = {
     version,
     diagnostics,
+    mark_key: true,
+    automation: { enabled: false, startup: false, owned: false, held: false, isolated: true, paths: [], warning: null },
     docker: { pending: 0, items: [] },
     active: false, busy: false, members: [], pending_count: 0, error: null, light: false, keys: [true, true, false],
     cpu: 32, ram: 53, total_ram: 64e9, title: 'Выбери проект', page: 'overview', navigation: 1,
@@ -128,6 +130,23 @@ export function installTestClient(version) {
             throw new Error('Контейнер перезапущен')
           state.docker.items = structuredClone(request.items)
         }
+        if (kind === 'mark')
+          diagnostics.marks = (diagnostics.marks || 0) + 1
+        if (kind === 'history') {
+          const file = '01797582720000000000'
+          const rows = Array.from({ length: 12 }, (_, i) => ({
+            shiftapp_utc: new Date(1797582720000 + i * 1000).toISOString(),
+            game: i < 6 ? '0' : '1', mark: i === 5 ? '1' : '0', group_cpu_pct: i < 6 ? '34' : '10',
+            cpu_pct: i < 6 ? '55' : '23', cores: '100|20|15|100', top_cpu: '8124 node.exe 18%',
+            branches: '1797582700000~Codex.exe #30 → node.exe #8124 [whiteui]~27~1800~6',
+            growth: '8124 node.exe [whiteui] · 1800 МиБ · рост с 400 МиБ',
+          }))
+          return { file, files: [file], start: 0, count: rows.length, rows, marks: [5] }
+        }
+        if (kind === 'pickgame')
+          return 'C:\\Games\\Racer.exe'
+        if (kind === 'configure')
+          Object.assign(state.automation, request.rules)
         if (kind === 'status') {
           state.cpu = 25 + Math.round(16 * Math.sin(actions.length) + 10 * Math.cos(actions.length / 3))
           state.ram = 51 + Math.round(2 * Math.cos(actions.length / 5))

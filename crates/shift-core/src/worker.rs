@@ -32,8 +32,8 @@ impl Worker {
             .name("profiles".into())
             .spawn(move || {
                 loop {
-                    let command = if session.watching() {
-                        match commands.recv_timeout(std::time::Duration::from_millis(160)) {
+                    let command = if let Some(timeout) = session.poll_after() {
+                        match commands.recv_timeout(timeout) {
                             Ok(command) => command,
                             Err(mpsc::RecvTimeoutError::Disconnected) => break,
                             Err(mpsc::RecvTimeoutError::Timeout) => {

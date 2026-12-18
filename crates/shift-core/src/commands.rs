@@ -53,6 +53,7 @@ impl App {
                 }
                 return Ok(());
             }
+            menu::RESUME => Action::Resume,
             menu::WORK => Action::Work,
             menu::GAME => Action::Game,
             menu::TOGGLE => Action::Toggle,

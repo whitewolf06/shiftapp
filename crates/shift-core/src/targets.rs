@@ -1,5 +1,6 @@
 //! Read a single development-process snapshot when requested, outside the message loop.
 mod cwd;
+pub(crate) mod games;
 mod identity;
 mod metrics;
 pub(crate) mod monitor;
