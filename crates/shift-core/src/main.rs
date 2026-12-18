@@ -136,7 +136,7 @@ impl App {
                     "targets":self.state.members.iter().map(|m|m.0).collect::<Vec<_>>(),
                     "pending_count":self.state.pending_count,
                     "hotkey_registered":self.tray.keys[0],
-                    "keys":self.tray.keys,
+                    "keys":&self.tray.keys[..3], "mark_key": self.tray.keys[3],
                     "test_shift":self.config.test_shift,
                     "tray":self.tray.installed,
                     "error":self.state.error,
@@ -218,6 +218,10 @@ impl App {
             WM_COMMAND if self.config.test => self.command(msg.wParam.0)?,
             WM_HOTKEY if self.tray.handles(msg.wParam) => {
                 let key = msg.wParam.0 as i32;
+                if key == tray::MARK {
+                    let _ = self.diagnostics.mark();
+                    return Ok(false);
+                }
                 self.command(match key {
                     tray::GAME => menu::GAME,
                     tray::WORK => menu::WORK,

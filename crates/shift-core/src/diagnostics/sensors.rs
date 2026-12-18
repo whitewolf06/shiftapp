@@ -1,4 +1,6 @@
 //! Windows telemetry. No handles to games, WMI polling or calls into WSL.
+mod cores;
+mod detail;
 mod leaders;
 pub(crate) mod snapshot;
 pub(crate) mod wsl;
@@ -37,11 +39,16 @@ pub(crate) struct Reading {
     pub foreground_cpu_pct: Option<f64>,
     pub foreground_ws_mib: Option<u64>,
     pub top_cpu: Option<String>,
+    pub cores: Option<String>,
+    pub branches: Option<String>,
+    pub growth: Option<String>,
 }
 
 #[derive(Default)]
 pub(super) struct Sensors {
     buffer: Snapshot,
+    cores: cores::Cores,
+    detail: detail::Detail,
     previous: Option<(u64, u64)>,
     ticks: HashMap<Identity, u64>,
 }
@@ -54,6 +61,7 @@ impl Sensors {
     pub(super) fn sample(&mut self, group: &[Identity]) -> Reading {
         let mut reading = Reading::default();
         memory(&mut reading);
+        reading.cores = self.cores.sample();
         let now = times();
         let interval = std::mem::replace(&mut self.previous, now).zip(now);
         let total = interval.and_then(|(before, after)| {
@@ -64,6 +72,8 @@ impl Sensors {
         });
         let active = foreground();
         if let Some(processes) = self.buffer.read() {
+            self.detail
+                .fill(&mut reading, &processes, &self.ticks, total);
             reading.processes(&processes, group, active, &mut self.ticks, total);
         } else {
             self.ticks.clear();
@@ -177,7 +187,6 @@ impl Reading {
         let mut nodes = Sum::default();
         let mut current = HashMap::with_capacity(previous.len());
         let mut leaders = leaders::Leaders::default();
-        let high = self.cpu_pct.is_some_and(|load| load >= 85.0);
         for p in processes {
             let vm = wsl::is_vm(p.name);
             let local = Some(p.session) == session;
@@ -186,16 +195,11 @@ impl Reading {
             if !visible && !vm && !member {
                 continue;
             }
-            // Keep only identity and CPU ticks between samples. A high-load
-            // interval still needs its baseline from the preceding quiet one.
             current.insert(p.key, p.ticks);
             let delta = previous
                 .get(&p.key)
                 .and_then(|old| p.ticks.checked_sub(*old));
-            if high
-                && visible
-                && let Some(used) = delta
-            {
+            if visible && let Some(used) = delta {
                 leaders.observe(p.key.0, p.name, used);
             }
             if vm {

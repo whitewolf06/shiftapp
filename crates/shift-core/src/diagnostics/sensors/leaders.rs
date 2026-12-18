@@ -1,5 +1,4 @@
-//! Three biggest CPU deltas during a busy interval. No names leave this sample
-//! except the three validated basenames in the final field.
+//! Three biggest CPU deltas per interval, regardless of total utilization.
 use super::{percent, safe_name};
 
 struct Entry {
@@ -72,6 +71,8 @@ mod tests {
     fn quiet_baseline_counts_for_next_peak_and_omits_other_sessions() {
         let name = "app.exe".encode_utf16().collect::<Vec<_>>();
         let mut rows = [std::process::id(), 3, 5].map(|pid| Process {
+            parent: 0,
+            private: 0,
             key: (pid, 1),
             session: if pid == 3 { 0 } else { pid },
             name: &name,
@@ -79,7 +80,11 @@ mod tests {
             ws: 0,
         });
         let mut before = HashMap::new();
-        for (cpu, expected) in [(80.0, None), (84.99, None), (85.0, Some("3 app.exe 9.00%"))] {
+        for (cpu, expected) in [
+            (80.0, None),
+            (42.0, Some("3 app.exe 9.00%")),
+            (85.0, Some("3 app.exe 9.00%")),
+        ] {
             rows[1].ticks += 9;
             rows[2].ticks += 80;
             let mut reading = Reading {

@@ -20,6 +20,7 @@ pub(super) struct Sample {
     #[serde(flatten)]
     gpu: GpuReading,
     cpu_temp_c: Option<f32>,
+    mark: u8,
 }
 
 impl Sample {
@@ -86,9 +87,10 @@ impl Capture {
         })
     }
 
-    fn write(&mut self, shared: &Shared) -> io::Result<()> {
+    fn write(&mut self, shared: &Shared, mark: bool) -> io::Result<()> {
         let now = Instant::now();
         let sample = Sample {
+            mark: u8::from(mark),
             system: self.sensors.sample(&self.context.members),
             gpu: self.gpu.sample(),
             cpu_temp_c: temperature::cpu_temp_c(),
@@ -98,10 +100,14 @@ impl Capture {
             self.context.game,
         )?;
         let usage = self.log.append(&header, &row)?;
+        if mark {
+            self.log.flush()?;
+        }
         let mut s = shared.lock().unwrap();
         s.usage = usage;
         if s.generation == self.id {
             s.samples += 1;
+            s.marks += u64::from(mark);
             if s.recording {
                 s.latest = Some(sample);
             }
@@ -140,7 +146,7 @@ pub(super) fn listen(dir: PathBuf, rx: Receiver<Message>, shared: Shared) {
                     Ok(msg) => Some(msg),
                     Err(RecvTimeoutError::Disconnected) => None,
                     Err(RecvTimeoutError::Timeout) => {
-                        if let Err(e) = capture.write(&shared) {
+                        if let Err(e) = capture.write(&shared, false) {
                             let id = capture.id;
                             active = None;
                             failed(&dir, &shared, id, e);
@@ -155,6 +161,25 @@ pub(super) fn listen(dir: PathBuf, rx: Receiver<Message>, shared: Shared) {
                 Ok(capture) => active = Some(capture),
                 Err(e) => failed(&dir, &shared, id, e),
             },
+            Some(Message::Mark) => {
+                if let Some(c) = &mut active
+                    && let Err(e) = c.write(&shared, true)
+                {
+                    let id = c.id;
+                    active = None;
+                    failed(&dir, &shared, id, e);
+                }
+            }
+            Some(Message::Flush(done)) => {
+                if let Some(c) = &mut active
+                    && let Err(e) = c.log.flush()
+                {
+                    let id = c.id;
+                    active = None;
+                    failed(&dir, &shared, id, e);
+                }
+                let _ = done.send(());
+            }
             Some(Message::Context(ctx)) => {
                 if let Some(c) = &mut active {
                     c.context = ctx;

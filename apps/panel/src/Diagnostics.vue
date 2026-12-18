@@ -2,6 +2,8 @@
 import { Activity, Circle, Cpu, FolderOpen, Gpu, HardDrive, MemoryStick, Play, Square } from '@lucide/vue'
 import { WlButton, WlSwitch } from 'legato-ui'
 import { computed } from 'vue'
+import History from './History.vue'
+import LoadDetails from './LoadDetails.vue'
 import { busy, current, run } from './model'
 import { amount, percent } from './selection'
 
@@ -76,6 +78,12 @@ function temperature(value?: number | null) {
           Записывать при переходе в «Игру»
         </WlSwitch>
       </div>
+      <div v-if="log.recording" class="row auto">
+        <WlButton :disabled="busy" @click="run('mark')">
+          Отметить зависание
+        </WlButton>
+        <span class="muted">{{ current?.mark_key ? 'Ctrl + Alt + F8' : 'Клавиша недоступна' }} · Меток {{ log.marks ?? 0 }}</span>
+      </div>
       <p v-if="log.error" role="alert">
         {{ log.error }}
       </p>
@@ -149,6 +157,11 @@ function temperature(value?: number | null) {
       </section>
     </div>
 
+    <section v-if="data?.cores || data?.growth || data?.top_cpu" class="surface storage">
+      <h3>Сейчас на компьютере</h3>
+      <LoadDetails :data="data" />
+    </section>
+    <History />
     <section class="row spread surface storage">
       <div>
         <h3 class="row">

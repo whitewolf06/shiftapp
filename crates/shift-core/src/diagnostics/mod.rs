@@ -1,5 +1,6 @@
 //! One writer for diagnostics. Idle means a blocking receive, no timer or GPU handle.
 mod gpu;
+mod history;
 mod recorder;
 mod sensors;
 mod storage;
@@ -28,6 +29,7 @@ pub(crate) struct Status {
     usage: storage::Usage,
     limit: u64,
     samples: u64,
+    marks: u64,
     latest: Option<recorder::Sample>,
     pub error: Option<String>,
     #[serde(skip)]
@@ -52,6 +54,8 @@ enum Message {
     Start(u64, Context),
     Context(Context),
     Stop(u64),
+    Mark,
+    Flush(Sender<()>),
 }
 
 type Shared = Arc<Mutex<Status>>;
@@ -112,9 +116,39 @@ impl Diagnostics {
         s.error = None;
         s.latest = None;
         s.samples = 0;
+        s.marks = 0;
         let id = s.generation;
         drop(s);
         self.send(Message::Start(id, state.into()));
+    }
+
+    pub fn mark(&self) -> Result<(), String> {
+        if !self.status.lock().unwrap().recording {
+            return Err("Сначала включи запись диагностики.".into());
+        }
+        self.send(Message::Mark);
+        Ok(())
+    }
+
+    pub fn history(
+        &self,
+        file: Option<String>,
+        at: Option<usize>,
+        respond: impl FnOnce(Result<serde_json::Value, String>) + Send + 'static,
+    ) {
+        let (tx, rx) = mpsc::channel();
+        self.send(Message::Flush(tx));
+        let dir = self.path.clone();
+        thread::spawn(move || {
+            let result = rx
+                .recv_timeout(std::time::Duration::from_secs(3))
+                .map_err(|_| "Запись занята. Повтори чуть позже.".to_string())
+                .and_then(|_| {
+                    history::read(&dir, file.as_deref(), at)
+                        .map_err(|e| format!("Не удалось прочитать журнал. {e}"))
+                });
+            respond(result);
+        });
     }
 
     pub fn stop(&self) {

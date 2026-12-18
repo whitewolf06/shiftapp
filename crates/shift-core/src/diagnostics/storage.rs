@@ -8,7 +8,7 @@ use std::{
 };
 
 pub(super) const LIMIT: u64 = 1 << 30;
-const PART: u64 = 32 << 20;
+pub(super) const PART: u64 = 32 << 20;
 const SIGNATURE: &[u8] = b"shiftapp_utc,elapsed_ms,game,";
 const REPARSE: u32 = 0x400;
 
@@ -23,7 +23,7 @@ pub(super) fn ensure_dir(dir: &Path) -> io::Result<()> {
     check_dir(dir)
 }
 
-fn check_dir(dir: &Path) -> io::Result<()> {
+pub(super) fn check_dir(dir: &Path) -> io::Result<()> {
     let m = fs::symlink_metadata(dir)?;
     if !m.is_dir() || m.file_attributes() & REPARSE != 0 {
         return Err(io::Error::other(
@@ -33,7 +33,7 @@ fn check_dir(dir: &Path) -> io::Result<()> {
     Ok(())
 }
 
-fn owned(path: &Path) -> io::Result<bool> {
+pub(super) fn owned(path: &Path) -> io::Result<bool> {
     let Some(id) = path
         .file_name()
         .and_then(|s| s.to_str())

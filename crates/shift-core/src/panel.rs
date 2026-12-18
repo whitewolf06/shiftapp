@@ -174,6 +174,11 @@ impl App {
             answer.send(Err("Команда устарела. Проверь режим в трее.".into()));
             return;
         }
+        if let Request::History { file, at } = request {
+            self.diagnostics
+                .history(file, at, move |data| answer.send(data));
+            return;
+        }
         if matches!(request, Request::Servers) {
             connection.servers.load(answer, self.config.test);
             return;
@@ -210,11 +215,13 @@ impl App {
         let action = match request {
             Request::Docker { .. } => Action::Docker(containers),
             Request::Record
+            | Request::Mark
             | Request::StopRecord
             | Request::AutoEnable
             | Request::AutoDisable
             | Request::LogFolder => {
                 let result = match request {
+                    Request::Mark => self.diagnostics.mark(),
                     Request::Record => self.command(menu::RECORD),
                     Request::StopRecord => self.command(menu::STOP_RECORD),
                     Request::AutoEnable => self.diagnostics.set_auto(true),
@@ -242,6 +249,7 @@ impl App {
                 return;
             }
             Request::Servers
+            | Request::History { .. }
             | Request::ConfirmServer { .. }
             | Request::Status
             | Request::Projects

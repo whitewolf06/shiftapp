@@ -19,6 +19,8 @@ fn wsl_in_the_system_session_is_visible_without_a_group() {
     let vm = "vmmemWSL".encode_utf16().collect::<Vec<_>>();
     let mut reading = Reading::default();
     let process = Process {
+        parent: 0,
+        private: 0,
         key: (89, 7),
         session: 0,
         ticks: 101,
@@ -40,6 +42,8 @@ fn reused_pid_does_not_contribute_to_the_selected_group() {
     let mut previous = HashMap::from([((pid, 1), 9)]);
     let mut reading = Reading::default();
     let mut p = Process {
+        parent: 0,
+        private: 0,
         key: (pid, 2),
         session: 3,
         ticks: 20,

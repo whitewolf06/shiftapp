@@ -57,13 +57,13 @@ export interface DockerItem {
 }
 
 export type Page = 'overview' | 'projects' | 'docker' | 'diagnostics' | 'servers'
-export type DiagnosticAction = 'record' | 'stoprecord' | 'autoenable' | 'autodisable' | 'logfolder'
+export type DiagnosticAction = 'record' | 'stoprecord' | 'autoenable' | 'autodisable' | 'logfolder' | 'mark'
 
 const loads = ['cpu_pct', 'gpu_pct', 'wsl_cpu_pct', 'group_cpu_pct', 'node_cpu_pct', 'foreground_cpu_pct'] as const
 const sizes = ['ram_available_mib', 'ram_total_mib', 'commit_free_mib', 'vram_used_mib', 'vram_total_mib',
   'wsl_ws_mib', 'group_ws_mib', 'node_ws_mib', 'foreground_ws_mib'] as const
 const temperatures = ['cpu_temp_c', 'gpu_temp_c'] as const
-type Reading = Record<typeof loads[number] | typeof sizes[number] | typeof temperatures[number], number | null>
+type Reading = Record<typeof loads[number] | typeof sizes[number] | typeof temperatures[number], number | null> & { growth?: string | null, top_cpu?: string | null, branches?: string | null, cores?: string | null }
 
 interface Diagnostics {
   recording: boolean
@@ -73,6 +73,7 @@ interface Diagnostics {
   limit: number
   files: number
   samples: number
+  marks?: number
   error: string | null
   latest: Reading | null
 }
@@ -89,6 +90,7 @@ export interface Status {
   error: string | null
   light: boolean
   keys: boolean[]
+  mark_key?: boolean
   cpu: number | null
   ram: number | null
   total_ram: number | null
@@ -123,6 +125,7 @@ interface DesktopWindow {
 }
 
 type Request =
+  | { kind: 'history', file: string | null, at: number | null }
   | { kind: 'status' | 'work' | 'game' | 'theme' | DiagnosticAction }
   | { kind: 'choose', members: Identity[], watch: string[] }
   | { kind: 'docker', items: DockerItem[] }
@@ -138,7 +141,7 @@ declare global {
   }
 }
 
-function bridge() {
+export function bridge() {
   if (!window.__TAURI__)
     throw new Error('Связь с ShiftApp недоступна. Открой панель из трея.')
   return window.__TAURI__
@@ -152,13 +155,15 @@ const memory = (x: unknown) => x === null || integer(x)
 const identity = (x: unknown): x is Identity => record(x) && integer(x.pid) && x.pid > 0
   && typeof x.creation === 'string' && /^\d{1,20}$/.test(x.creation)
 function reading(x: unknown): x is Reading {
-  return record(x) && loads.every(key => percent(x[key])) && sizes.every(key => memory(x[key]))
+  return record(x) && ['growth', 'top_cpu', 'branches', 'cores'].every(k => x[k] == null || typeof x[k] === 'string')
+    && loads.every(key => percent(x[key])) && sizes.every(key => memory(x[key]))
     && temperatures.every(key => x[key] === null || Number.isFinite(x[key]))
 }
 
 function diagnostics(x: unknown): x is Diagnostics {
   return record(x) && typeof x.recording === 'boolean' && typeof x.auto === 'boolean'
     && typeof x.automatic === 'boolean' && integer(x.bytes) && integer(x.limit) && x.limit > 0
+    && (x.marks === undefined || integer(x.marks))
     && integer(x.files) && integer(x.samples) && (x.error === null || typeof x.error === 'string')
     && (x.latest === null || reading(x.latest))
 }
@@ -196,6 +201,7 @@ function status(x: unknown): x is Status {
     && (x.automatic === undefined || (integer(x.automatic) && x.automatic <= x.members.length))
     && integer(x.pending_count) && typeof x.title === 'string'
     && (x.error === null || typeof x.error === 'string') && typeof x.light === 'boolean'
+    && (x.mark_key === undefined || typeof x.mark_key === 'boolean')
     && Array.isArray(x.keys) && x.keys.length === 3 && x.keys.every(k => typeof k === 'boolean')
     && percent(x.cpu) && percent(x.ram) && memory(x.total_ram)
     && (x.page === 'overview' || x.page === 'projects' || x.page === 'servers' || x.page === 'diagnostics' || x.page === 'docker') && integer(x.navigation)

@@ -142,6 +142,11 @@ onUnmounted(() => {
     <p class="muted">
       Можно переключать режимы, даже когда панель закрыта.
     </p>
+    <div class="row spread hotkey">
+      Отметить зависание при записи
+      <kbd v-if="current?.mark_key">Ctrl + Alt + F8</kbd>
+      <span v-else class="muted">Недоступно</span>
+    </div>
     <div v-for="[name, key, index] in shortcuts" :key="name" class="row spread hotkey">
       {{ name }}
       <kbd v-if="current?.keys[index]">Ctrl + Alt + {{ key }}</kbd>

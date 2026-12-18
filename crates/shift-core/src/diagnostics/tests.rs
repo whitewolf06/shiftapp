@@ -101,3 +101,17 @@ fn failed_session_reports_error_and_allows_retry() {
     wait(&d, |s| s.samples > 0);
     assert!(d.status().error.is_none());
 }
+#[test]
+fn mark_requires_consent_and_survives_immediate_stop() {
+    let folder = Folder::new();
+    let d = Diagnostics::new(&folder.0);
+    assert!(d.mark().is_err());
+    d.start(&State::default(), false);
+    d.mark().unwrap();
+    d.stop();
+    let (send, rx) = mpsc::channel();
+    d.history(None, None, move |v| send.send(v).unwrap());
+    let result = rx.recv_timeout(Duration::from_secs(10)).unwrap().unwrap();
+    assert_eq!(result["marks"].as_array().unwrap().len(), 1);
+    assert_eq!(result["file"].as_str().unwrap().len(), 20);
+}

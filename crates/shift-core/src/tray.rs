@@ -12,17 +12,19 @@ const NIN_KEYSELECT: u32 = NIN_SELECT | 1;
 pub const TOGGLE: i32 = 1;
 pub const WORK: i32 = 2;
 pub const GAME: i32 = 3;
-const KEYS: [(i32, VIRTUAL_KEY, &str); 3] = [
+pub const MARK: i32 = 4;
+const KEYS: [(i32, VIRTUAL_KEY, &str); 4] = [
     (TOGGLE, VK_F10, "Ctrl+Alt+F10"),
     (WORK, VK_F9, "Ctrl+Alt+F9"),
     (GAME, VK_F11, "Ctrl+Alt+F11"),
+    (MARK, VK_F8, "Ctrl+Alt+F8"),
 ];
 
 pub struct Tray {
     window: HWND,
     icons: Icons,
     pub installed: bool,
-    pub keys: [bool; 3],
+    pub keys: [bool; 4],
     test_shift: bool,
     modern: bool,
 }
@@ -38,7 +40,7 @@ impl Tray {
             window,
             icons: Icons::new()?,
             installed: false,
-            keys: [false; 3],
+            keys: [false; 4],
             test_shift,
             modern: false,
         };
@@ -88,6 +90,7 @@ impl Tray {
                 "Ctrl+Alt+Shift+F10",
                 "Ctrl+Alt+Shift+F9",
                 "Ctrl+Alt+Shift+F11",
+                "Ctrl+Alt+Shift+F8",
             ][idx]
         } else if self.keys[idx] {
             KEYS[idx].2

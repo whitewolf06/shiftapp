@@ -16,6 +16,8 @@ pub(crate) struct Process<'a> {
     pub key: (u32, u64),
     pub session: u32,
     pub ticks: u64,
+    pub parent: u32,
+    pub private: u64,
     pub ws: u64,
     pub name: &'a [u16],
 }
@@ -104,6 +106,9 @@ fn parse(mut bytes: &[u8]) -> Option<Vec<Process<'_>>> {
                 key: (pid, created),
                 session: header.SessionId,
                 ticks,
+                // NT's InheritedFromUniqueProcessId is called Reserved2 by the SDK.
+                parent: header.Reserved2 as usize as u32,
+                private: header.PrivatePageCount as u64,
                 ws: header.WorkingSetSize as u64,
                 name: image(record, &header.ImageName)?,
             });

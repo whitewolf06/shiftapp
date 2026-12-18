@@ -41,6 +41,31 @@ struct Process {
     handle: Owned<HANDLE>,
 }
 
+pub(crate) fn diagnostic_project(pid: u32, creation: u64, name: &str) -> Option<String> {
+    if !task::candidate(&name.to_ascii_lowercase()) {
+        return None;
+    }
+    let owner = identity::current().ok()?;
+    let handle = identity::verified(pid, name, &owner, &mut vec![0; 32768])?;
+    if metrics::Sample::read(&handle)?.creation != creation {
+        return None;
+    }
+    let root = crate::projects::project_root(&cwd::read(pid, creation)?)?;
+    let title = root.file_name()?.to_str()?;
+    let build = cwd::task(pid, creation, &name.to_ascii_lowercase()).unwrap_or(false);
+    (title.len() <= 80
+        && title
+            .chars()
+            .all(|c| c.is_alphanumeric() || " -._".contains(c)))
+    .then(|| {
+        if build {
+            format!("{title} · сборка или тест")
+        } else {
+            title.to_string()
+        }
+    })
+}
+
 fn allowed(name: &str) -> bool {
     let lower = name.to_ascii_lowercase();
     matches!(

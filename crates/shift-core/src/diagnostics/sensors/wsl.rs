@@ -79,6 +79,8 @@ mod tests {
         let start = Instant::now();
         let mut read = |sec, creation, ticks, name| {
             let process = Process {
+                parent: 0,
+                private: 0,
                 key: (42, creation),
                 ticks,
                 name,
