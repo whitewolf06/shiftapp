@@ -44,7 +44,7 @@ async function verifyPanel() {
     }
     await page.waitForFunction(() => window.fixture.actions.includes('loaded'))
     assert.deepEqual(await page.evaluate(() => window.fixture.actions.filter(k => k !== 'status')),
-      ['painted', 'projects', 'loaded'])
+      ['projects', 'painted', 'loaded'])
     assert.equal(await page.evaluate(() => document.fonts.check('14px "Legato Sans Core"')), true)
     await page.getByTestId('projects').click()
     await expect(check('Проект не определён')).toBeDisabled()

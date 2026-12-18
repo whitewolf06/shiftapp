@@ -39,6 +39,7 @@ impl Monitor {
                     ..Default::default()
                 };
                 let mut failed = false;
+                let mut quiet = 0;
                 loop {
                     let update = match scan.poll() {
                         Some(change) => {
@@ -55,13 +56,17 @@ impl Monitor {
                             ))
                         }
                     };
+                    let delay = cadence(
+                        &mut quiet,
+                        update.is_some() || failed || !scan.retries.is_empty(),
+                    );
                     if let Some(batch) = update
                         && out.send(batch).is_err()
                     {
                         break;
                     }
                     if !matches!(
-                        cancel.recv_timeout(Duration::from_millis(600)),
+                        cancel.recv_timeout(delay),
                         Err(mpsc::RecvTimeoutError::Timeout)
                     ) {
                         break;
@@ -103,7 +108,7 @@ impl Scan {
     fn poll(&mut self) -> Option<Changes> {
         let list = self.snapshot.read()?;
         let mut changes = Changes::default();
-        let mut live = HashSet::new();
+        let mut live = HashSet::with_capacity(self.known.len());
         let mut path = Vec::new();
         for process in list {
             if process.session != self.owner.0 {
@@ -111,10 +116,9 @@ impl Scan {
             }
             let key = process.key;
             live.insert(key);
-            if self.known.contains(&key) {
+            if !self.known.insert(key) {
                 continue;
             }
-            self.known.insert(key);
             let name = String::from_utf16_lossy(process.name).to_ascii_lowercase();
             if !task::candidate(&name) {
                 continue;
@@ -136,7 +140,8 @@ impl Scan {
                 Some(false) => {}
             }
         }
-        self.retries.retain(|key, _| live.contains(key));
+        self.retries
+            .retain(|key, _| live.contains(key) && !self.known.contains(key));
         self.known.retain(|key| live.contains(key));
         self.tracked.retain(|key| {
             if live.contains(key) {
@@ -147,6 +152,23 @@ impl Scan {
         });
         Some(changes)
     }
+}
+
+// Stay responsive to a burst of builds, then reduce idle system snapshots.
+fn cadence(quiet: &mut u8, changed: bool) -> Duration {
+    *quiet = if changed { 0 } else { quiet.saturating_add(1) };
+    Duration::from_millis(if *quiet >= 8 { 1200 } else { 600 })
+}
+
+#[test]
+fn quiet_projects_back_off_until_the_next_change() {
+    let mut quiet = 0;
+    for _ in 0..7 {
+        assert_eq!(cadence(&mut quiet, false).as_millis(), 600);
+    }
+    assert_eq!(cadence(&mut quiet, false).as_millis(), 1200);
+    assert_eq!(cadence(&mut quiet, true).as_millis(), 600);
+    assert_eq!(quiet, 0);
 }
 
 fn inspect(

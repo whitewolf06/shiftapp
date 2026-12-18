@@ -106,6 +106,9 @@ function point(e: MouseEvent) {
           <div class="row tools">
             <span v-for="metric in delta.metrics" :key="metric.label">{{ metric.label }} {{ percent(metric.before) }} → {{ percent(metric.after) }}</span>
           </div>
+          <p v-if="delta.ram.every(n => n !== null)" class="muted">
+            ОЗУ группы · {{ delta.ram[0] }} → {{ delta.ram[1] }} МиБ
+          </p>
           <p v-if="delta.changed" class="flag">
             Число процессов изменилось. Сравнивай с учётом состава группы.
           </p>

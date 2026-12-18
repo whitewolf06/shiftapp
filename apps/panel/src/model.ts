@@ -213,6 +213,7 @@ export function usePanel() {
   let stopped = false
   onMounted(async () => {
     const first = poll()
+    const inventory = refresh()
     await frame('painted')
     await first
     if (stopped)
@@ -221,7 +222,7 @@ export function usePanel() {
       if (!document.hidden)
         void poll()
     }, 1000)
-    await refresh()
+    await inventory
     if (!stopped)
       await frame('loaded')
   })

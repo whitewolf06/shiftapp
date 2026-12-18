@@ -14,6 +14,7 @@ interface Row extends Details {
   gpu_pct?: string
   group_cpu_pct?: string
   group_alive?: string
+  group_ws_mib?: string
   ram_available_mib?: string
   node_cpu_pct?: string
   wsl_cpu_pct?: string
@@ -92,6 +93,12 @@ export function compare(rows: Row[], cursor: number) {
   }
   return {
     time: rows[edge]!.shiftapp_utc,
+    ram: [before, after].map((samples) => {
+      const values = samples.map(r => Number(r.group_ws_mib))
+      return values.every(v => Number.isFinite(v) && v >= 0)
+        ? Math.round(values.reduce((a, b) => a + b, 0) / n)
+        : null
+    }),
     n,
     changed: new Set([...before, ...after].map(r => r.group_alive)).size > 1,
     metrics: (['group_cpu_pct', 'cpu_pct', 'node_cpu_pct', 'wsl_cpu_pct'] as const).map((k, i) => ({

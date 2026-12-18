@@ -4,16 +4,16 @@ import { Activity, BriefcaseBusiness, Clock3, Container, Copy, Folders, Gamepad2
 import { WlDialog } from 'legato-ui'
 import { defineAsyncComponent, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import Brand from './Brand.vue'
-import Diagnostics from './Diagnostics.vue'
-import Docker from './Docker.vue'
 import Mark from './Mark.vue'
 import { busy, changed, chosen, control, current, dark, error, game, group, navigate, page,
   pages, reset, run, selected, switching, usePanel, watched } from './model'
 import Overview from './Overview.vue'
-import Projects from './Projects.vue'
 import { root } from './selection'
-import Servers from './Servers.vue'
 
+const Diagnostics = defineAsyncComponent(() => import('./Diagnostics.vue'))
+const Docker = defineAsyncComponent(() => import('./Docker.vue'))
+const Projects = defineAsyncComponent(() => import('./Projects.vue'))
+const Servers = defineAsyncComponent(() => import('./Servers.vue'))
 const Automation = defineAsyncComponent(() => import('./Automation.vue'))
 const items = [
   { key: 'overview', icon: LayoutDashboard },

@@ -10,6 +10,8 @@ it('compares equal windows and retains unknown group usage', () => {
   expect(result?.n).toBe(4)
   expect(result?.metrics[1]).toMatchObject({ before: 55, after: 34 })
   expect(result?.metrics[0]?.before).toBeNull()
+  expect(result?.ram).toEqual([null, null])
+  expect(compare(rows.map(r => ({ ...r, group_ws_mib: r.game === '0' ? '900' : '800' })), 4)?.ram).toEqual([900, 800])
   expect(compare(rows.slice(0, 6), 1)).toBeUndefined()
 })
 it('breaks lines on missed samples', () => {

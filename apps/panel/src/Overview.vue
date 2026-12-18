@@ -63,6 +63,11 @@ function toggle() {
     </div>
   </section>
 
+  <button
+    v-if="current?.diagnostics?.latest?.growth" class="surface warning" @click="navigate('diagnostics')"
+  >
+    Проверь память · {{ current.diagnostics.latest.growth.split('|')[0] }} →
+  </button>
   <details v-if="current?.report?.length" class="results surface">
     <summary>
       Результаты переключения · {{ current.report.length }}
@@ -118,6 +123,7 @@ function toggle() {
 </template>
 
 <style scoped>
+.warning { color:var(--amber); width:100%; text-align:left; padding:12px 18px; margin-top:12px; overflow-wrap:anywhere; font-size:13px }
 .results { margin-top:12px; padding:12px 18px; font-size:13px; overflow-wrap:anywhere }
 .results summary { cursor:pointer; font-weight:550 }
 .results .row { margin-top:9px; border-top:1px solid var(--line); padding-top:9px }

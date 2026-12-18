@@ -13,6 +13,7 @@ export function installTestClient(version) {
     samples: 0, files: 0, latest: null, error: null,
   }
   const record = (automatic) => {
+    diagnostics.marks = 0
     diagnostics.recording = true
     diagnostics.automatic = automatic
     diagnostics.files++
@@ -22,6 +23,7 @@ export function installTestClient(version) {
       cpu_pct: 97.4, cpu_temp_c: null, gpu_pct: 81, gpu_temp_c: 62, vram_used_mib: 7120, vram_total_mib: 16384,
       ram_available_mib: 11776, ram_total_mib: 65536, commit_free_mib: 330, node_cpu_pct: 6.5, node_ws_mib: 2873,
       wsl_cpu_pct: 16.3, wsl_ws_mib: 2276, group_cpu_pct: 1.1, group_ws_mib: 783,
+      growth: '8124 node.exe [whiteui] · 4096 МиБ · большой объём', cores: '43|99|33|28',
       foreground_cpu_pct: 34.9, foreground_ws_mib: 10024,
     }
   }
@@ -137,6 +139,7 @@ export function installTestClient(version) {
           const rows = Array.from({ length: 12 }, (_, i) => ({
             shiftapp_utc: new Date(1797582720000 + i * 1000).toISOString(),
             game: i < 6 ? '0' : '1', mark: i === 5 ? '1' : '0', group_cpu_pct: i < 6 ? '34' : '10',
+            group_ws_mib: i < 6 ? '984' : '930', ram_available_mib: '11776',
             cpu_pct: i < 6 ? '55' : '23', cores: '100|20|15|100', top_cpu: '8124 node.exe 18%',
             branches: '1797582700000~Codex.exe #30 → node.exe #8124 [whiteui]~27~1800~6',
             growth: '8124 node.exe [whiteui] · 1800 МиБ · рост с 400 МиБ',
