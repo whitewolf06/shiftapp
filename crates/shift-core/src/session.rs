@@ -1,10 +1,12 @@
+mod selection;
+mod settings;
 use crate::approval::Approval;
 use crate::config::Config;
 use crate::docker;
 use crate::projects::Selection;
 use crate::targets::monitor::Monitor;
 use shift_core::profile::Engine;
-use std::process::{Child, Command, Stdio};
+use std::process::Child;
 use std::{collections::BTreeSet, path::PathBuf};
 
 #[derive(Debug)]
@@ -23,6 +25,7 @@ pub enum Action {
 #[derive(Default)]
 pub struct State {
     pub docker: docker::Status,
+    pub report: Vec<shift_core::profile::Outcome>,
     pub target: Option<u32>,
     pub roots: BTreeSet<PathBuf>,
     pub automatic: usize,
@@ -36,6 +39,8 @@ pub struct State {
 }
 
 pub struct Session {
+    dir: PathBuf,
+    load_settings: bool,
     engine: Engine,
     docker: docker::Manager,
     sample: Option<Child>,
@@ -48,6 +53,8 @@ pub struct Session {
 impl Session {
     pub fn open(config: &Config) -> (Self, State) {
         let mut session = Self {
+            dir: config.dir.clone(),
+            load_settings: config.pid.is_none() && config.project.is_none(),
             engine: Engine::new(config.dir.clone()),
             docker: docker::Manager::new(&config.dir, config.test),
             sample: None,
@@ -57,13 +64,16 @@ impl Session {
             monitor: None,
         };
         let recovered = join(session.engine.recover(), session.docker.work());
-        session.finish_recovery();
+        let recovered = join(recovered, session.finish_recovery());
         let result = recovered.and_then(|()| {
             if let Some(pid) = config.pid {
                 session.engine.select(pid)?;
             }
             if let Some(root) = &config.project {
-                session.choose(Selection::from_path(root, config.inventory.as_deref())?)?;
+                session.choose(
+                    Selection::from_path(root, config.inventory.as_deref())?,
+                    false,
+                )?;
             }
             Ok(())
         });
@@ -94,6 +104,14 @@ impl Session {
         };
         State {
             docker,
+            report: self
+                .engine
+                .report
+                .rows()
+                .iter()
+                .chain(self.docker.report.rows())
+                .cloned()
+                .collect(),
             target: self.engine.target(),
             roots: self.roots.clone(),
             automatic,
@@ -110,13 +128,19 @@ impl Session {
     pub fn apply(&mut self, action: Action) -> State {
         use Action::*;
         let closing = matches!(action, Exit);
+        if matches!(action, Work | Toggle | Exit) || (matches!(action, Game) && !self.active()) {
+            self.engine.report.clear();
+            self.docker.report.clear();
+        }
         let mut completed = None;
         let result = match action {
             Choose(_) | Docker(_) | Clear | Demo if self.active() || self.recovering => {
                 Err("Сначала верни режим «Работа».".into())
             }
-            Choose(group) => self.choose(group),
-            Docker(entries) => self.docker.choose(entries),
+            Choose(group) => self.choose(group, true),
+            Docker(entries) => self.docker.choose_and_save(entries, |items| {
+                settings::store(&self.dir, settings::DOCKER, &items)
+            }),
             Finish(_) if self.active() || self.recovering => {
                 Err("Завершение доступно только в режиме «Работа».".into())
             }
@@ -128,11 +152,7 @@ impl Session {
                     self.engine.forget_exited(pid, creation);
                     completed = Some(pid);
                 }),
-            Clear => self.engine.clear_selection().map(|()| {
-                self.roots.clear();
-                self.label = None;
-                self.sample = None;
-            }),
+            Clear => self.clear(),
             Game if self.recovering => {
                 Err("Сначала завершите восстановление через «Работу».".into())
             }
@@ -141,7 +161,7 @@ impl Session {
             Game | Toggle => self.game(),
             Demo => self.select_demo(),
         };
-        self.finish_recovery();
+        let result = join(result, self.finish_recovery());
         State {
             completed,
             ..self.snapshot(result, closing)
@@ -214,44 +234,6 @@ impl Session {
             self.engine.work()
         };
         join(windows, self.docker.work())
-    }
-
-    fn finish_recovery(&mut self) {
-        // Recovering an old journal is never consent to select that project again.
-        if self.recovering
-            && self.docker.recovered()
-            && self.engine.require_work().is_ok()
-            && self.engine.clear_selection().is_ok()
-        {
-            self.recovering = false;
-        }
-    }
-
-    fn choose(&mut self, group: Selection) -> Result<(), String> {
-        self.engine.select_group(&group.members)?;
-        self.roots = group.roots;
-        self.label = Some(group.label);
-        self.sample = None;
-        Ok(())
-    }
-
-    fn select_demo(&mut self) -> Result<(), String> {
-        if self.engine.active() {
-            return Err("Сначала вернитесь к работе.".into());
-        }
-        let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-        let child = Command::new(exe)
-            .arg("--demo-child")
-            .stdin(Stdio::piped())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn()
-            .map_err(|e| format!("Не удалось запустить тестовый процесс. {e}"))?;
-        self.engine.select(child.id())?;
-        self.roots.clear();
-        self.label = None;
-        self.sample = Some(child);
-        Ok(())
     }
 }
 

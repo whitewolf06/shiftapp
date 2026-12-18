@@ -58,17 +58,42 @@ impl Engine {
         for &target in targets {
             match batch.prepare(target, automatic) {
                 Ok(Some(action)) => changes.push(action),
-                Ok(None) => {}
-                Err(err) => batch.errors.push(err),
+                Ok(None) => {
+                    if batch.entries.iter().any(|e| e.target == target) {
+                        self.report.process(target, Ok("Приоритет уже снижен"));
+                    } else {
+                        self.report
+                            .process(target, Err("Процесс завершился до проверки"));
+                    }
+                }
+                Err(err) => {
+                    self.report.process(target, Err(&err));
+                    batch.errors.push(err);
+                }
             }
         }
 
         // One atomic write covers every prospective change. Keep the verified handles
         // alive across the write so a replacement process can never be modified.
-        batch.publish(self)?;
+        if let Err(e) = batch.publish(self) {
+            for (_, entry) in changes {
+                self.report.process(entry.target, Err(&e));
+            }
+            return Err(e);
+        }
         for (process, entry) in changes {
             if let Err(err) = batch.apply(process, entry) {
+                self.report.process(entry.target, Err(&err));
                 batch.errors.push(err);
+            } else {
+                self.report.process(
+                    entry.target,
+                    Ok(if automatic {
+                        "Сборка или тест · приоритет снижен"
+                    } else {
+                        "Приоритет снижен"
+                    }),
+                );
             }
         }
         batch.finish(self)
@@ -86,14 +111,25 @@ impl Engine {
         for &entry in &self.pending {
             if self.cleanup.contains(&entry.target) {
                 batch.forget(entry.target);
-            } else if let Err(err) = open(entry.target).and_then(|p| {
-                if p.is_none() && !self.selected.contains(&entry.target) {
-                    batch.forget(entry.target);
-                    return Ok(());
+                self.report
+                    .process(entry.target, Ok("Восстановление уже выполнено"));
+            } else {
+                let result = open(entry.target).and_then(|p| {
+                    if p.is_none() && !self.selected.contains(&entry.target) {
+                        batch.forget(entry.target);
+                        return Ok("Процесс уже завершился");
+                    }
+                    batch
+                        .restore(entry, p)
+                        .map(|_| "Исходный приоритет проверен")
+                });
+                match result {
+                    Ok(text) => self.report.process(entry.target, Ok(text)),
+                    Err(err) => {
+                        self.report.process(entry.target, Err(&err));
+                        batch.errors.push(err);
+                    }
                 }
-                batch.restore(entry, p)
-            }) {
-                batch.errors.push(err);
             }
         }
         batch.finish(self)

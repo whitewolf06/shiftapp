@@ -83,6 +83,7 @@ export interface Status {
   active: boolean
   busy: boolean
   members: Identity[]
+  report?: { target: string, message: string, ok: boolean }[]
   watch?: string[]
   automatic?: number
   pending_count: number
@@ -197,6 +198,8 @@ function status(x: unknown): x is Status {
   return record(x) && typeof x.active === 'boolean' && typeof x.busy === 'boolean'
     && (x.version === undefined || (typeof x.version === 'string' && /^\d+\.\d+\.\d+(?:[-+][\w.+-]+)?$/.test(x.version)))
     && Array.isArray(x.members) && x.members.every(identity)
+    && (x.report === undefined || (Array.isArray(x.report) && x.report.every((r: unknown) =>
+      record(r) && typeof r.target === 'string' && typeof r.message === 'string' && typeof r.ok === 'boolean')))
     && (x.watch === undefined || (Array.isArray(x.watch) && x.watch.every(p => typeof p === 'string' && p)))
     && (x.automatic === undefined || (integer(x.automatic) && x.automatic <= x.members.length))
     && integer(x.pending_count) && typeof x.title === 'string'

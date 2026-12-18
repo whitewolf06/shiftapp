@@ -127,6 +127,10 @@ fn enumerate() -> Result<Vec<Process>, String> {
 }
 
 pub fn list() -> Result<Vec<Candidate>, String> {
+    inventory(true)
+}
+
+pub(crate) fn inventory(measure: bool) -> Result<Vec<Candidate>, String> {
     let processors = metrics::processors();
     let started: Vec<_> = enumerate()?
         .into_iter()
@@ -139,12 +143,16 @@ pub fn list() -> Result<Vec<Candidate>, String> {
         return Ok(Vec::new());
     }
     // Hold each handle across the shared interval to avoid sampling a replacement PID.
-    thread::sleep(SAMPLE_INTERVAL);
+    if measure {
+        thread::sleep(SAMPLE_INTERVAL);
+    }
     // Finish all CPU measurements before slower metadata reads can skew the window.
     let measured: Vec<_> = started
         .into_iter()
         .map(|(process, first)| {
-            let cpu_percent = metrics::Sample::read(&process.handle)
+            let cpu_percent = measure
+                .then(|| metrics::Sample::read(&process.handle))
+                .flatten()
                 .and_then(|end| first.percent(&end, processors));
             (process, first.creation, cpu_percent)
         })
@@ -164,7 +172,11 @@ pub fn list() -> Result<Vec<Candidate>, String> {
         let Some(eligible) = metrics::eligible(&handle) else {
             continue;
         };
-        let (working_set, private_bytes) = metrics::memory(&handle);
+        let (working_set, private_bytes) = if measure {
+            metrics::memory(&handle)
+        } else {
+            (None, None)
+        };
         let cwd = cwd::read(pid, creation);
         if identity::alive(&handle) {
             candidates.push(Candidate {

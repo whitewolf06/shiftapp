@@ -9,6 +9,7 @@ const BATCH: usize = 4;
 const ENTER_BUDGET: Duration = Duration::from_secs(6);
 
 pub(crate) struct Manager {
+    pub report: shift_core::profile::Report,
     pub(super) backend: Box<dyn Backend + Send>,
     root: PathBuf,
     selected: Vec<Entry>,
@@ -19,6 +20,7 @@ pub(crate) struct Manager {
 impl Manager {
     pub fn new(root: &Path, isolated: bool) -> Self {
         Self {
+            report: Default::default(),
             backend: Box::new(Desktop),
             root: root.into(),
             selected: vec![],
@@ -46,12 +48,21 @@ impl Manager {
     }
 
     pub fn choose(&mut self, items: Vec<Entry>) -> Result<(), String> {
+        self.choose_and_save(items, |_| Ok(()))
+    }
+
+    pub fn choose_and_save(
+        &mut self,
+        items: Vec<Entry>,
+        save: impl FnOnce(&[Entry]) -> Result<(), String>,
+    ) -> Result<(), String> {
         if self.active() {
             return Err("Сначала верни режим «Работа».".into());
         }
         if !items.is_empty() && self.isolated {
             return Err("Изолированная копия не управляет Docker.".into());
         }
+        save(&items)?;
         self.selected = items;
         Ok(())
     }
@@ -59,6 +70,12 @@ impl Manager {
     pub fn game(&mut self) -> Result<(), String> {
         if !self.selected() || self.active() {
             return Ok(());
+        }
+        for item in &self.selected {
+            self.report.add(
+                item.original.name.clone(),
+                Err("Ограничение не подтверждено"),
+            );
         }
         if self.isolated || !journal::load(&self.root)?.is_empty() {
             return Err("Восстанови Docker через «Работу».".into());
@@ -82,6 +99,17 @@ impl Manager {
                 Ok(()) => reason,
                 Err(e) => format!("{reason} {e}"),
             });
+        }
+        self.report.clear();
+        for item in &self.selected {
+            let message = match item.choice.mode {
+                super::Mode::Pause => "Пауза подтверждена".to_owned(),
+                super::Mode::Cpu => format!(
+                    "Лимит подтверждён · {} CPU",
+                    f64::from(item.choice.milli) / 1000.0
+                ),
+            };
+            self.report.add(item.original.name.clone(), Ok(&message));
         }
         Ok(())
     }
@@ -133,6 +161,14 @@ impl Manager {
             // A failed inspect for one ID must not strand its neighbours.
             let results = parallel(batch, |entry| restore(backend, entry));
             for (entry, result) in batch.iter().zip(results) {
+                self.report.add(
+                    entry.original.name.clone(),
+                    match &result {
+                        Ok(Restored::Done) => Ok("Настройки восстановлены или контейнер удалён"),
+                        Ok(Restored::External) => Err("Внешнее изменение сохранено"),
+                        Err(e) => Err(e),
+                    },
+                );
                 match result {
                     Ok(Restored::Done) => {}
                     Ok(Restored::External) => changed = true,

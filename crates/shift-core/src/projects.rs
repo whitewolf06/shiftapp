@@ -22,7 +22,7 @@ pub struct Project {
     pub members: Vec<Candidate>,
 }
 
-fn on_local_drive(path: &Path) -> bool {
+pub(crate) fn on_local_drive(path: &Path) -> bool {
     let Some(Component::Prefix(prefix)) = path.components().next() else {
         return false;
     };
@@ -105,6 +105,20 @@ pub(crate) fn project_root(cwd: &Path) -> Option<PathBuf> {
 
 pub fn snapshot() -> Result<Vec<Project>, String> {
     Ok(group(targets::list()?))
+}
+
+pub(crate) fn saved_members(
+    roots: &std::collections::BTreeSet<PathBuf>,
+) -> Result<Vec<(u32, u64)>, String> {
+    if roots.is_empty() {
+        return Ok(Vec::new());
+    }
+    let groups = group(targets::inventory(false)?);
+    Ok(groups
+        .iter()
+        .filter(|p| p.root.as_ref().is_some_and(|r| roots.contains(r)))
+        .flat_map(Project::eligible)
+        .collect())
 }
 
 fn group(candidates: Vec<Candidate>) -> Vec<Project> {

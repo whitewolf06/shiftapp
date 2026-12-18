@@ -38,7 +38,7 @@ watch(opened, async focus => {
     <div class="row context">
       <LockKeyhole v-if="game" :size="16" /><Info v-else :size="16" />
       {{ game ? roots.length ? 'Следим за новыми сборками и тестами. Менять выбор можно в «Работе».' : 'Чтобы изменить группу, вернись в «Работу».'
-        : 'Отметь проект целиком, и ShiftApp снизит приоритет новых сборок и тестов. Можно выбрать и отдельные процессы.' }}
+        : 'Целые проекты сохраним для следующих запусков. Отдельные процессы действуют только в текущем сеансе.' }}
     </div>
     <div class="row spread toolbar">
       <WlInput v-model="query" placeholder="Поиск по проекту, PID или порту" aria-label="Поиск по проектам" clearable>

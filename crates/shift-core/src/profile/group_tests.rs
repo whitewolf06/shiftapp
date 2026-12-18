@@ -15,7 +15,15 @@ fn forget_only_the_exact_exited_instance_in_work_mode() {
     let members = [identity(&a), identity(&b)];
     let mut engine = first.engine();
     engine.select_group(&members).unwrap();
+    assert!(
+        engine
+            .select_and_save(&[identity(&a)], || Err("disk".into()))
+            .is_err()
+    );
+    assert_eq!(engine.identities(), members);
     engine.game().unwrap();
+    assert_eq!(engine.report.rows().len(), 2);
+    assert!(engine.report.rows().iter().all(|r| r.ok));
     engine.forget_exited(a.target.pid, a.target.creation);
     assert_eq!(engine.identities(), members);
     engine.work().unwrap();

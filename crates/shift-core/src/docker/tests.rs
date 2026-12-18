@@ -152,11 +152,14 @@ fn default_and_isolated_managers_never_query_docker() {
 fn only_selected_containers_change_and_switches_are_idempotent() {
     let lab = Lab::new();
     let mut m = lab.chosen();
+    assert!(m.choose_and_save(vec![], |_| Err("disk".into())).is_err());
     assert_eq!(m.status().items.len(), 2);
     assert!(lab.state().calls.is_empty());
     m.game().unwrap();
     m.game().unwrap();
     assert!(m.choose(vec![]).is_err());
+    assert_eq!(m.report.rows().len(), 2);
+    assert!(m.report.rows().iter().all(|r| r.ok));
     assert_eq!(m.status().pending, 2);
     assert_eq!(lab.state().calls.len(), 2);
     assert!(lab.state().rows[0].paused);

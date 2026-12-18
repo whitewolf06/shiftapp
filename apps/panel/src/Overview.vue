@@ -63,6 +63,15 @@ function toggle() {
     </div>
   </section>
 
+  <details v-if="current?.report?.length" class="results surface">
+    <summary>
+      Результаты переключения · {{ current.report.length }}
+      <span v-if="current.report.some(r => !r.ok)">Есть пропуски или ошибки</span>
+    </summary>
+    <div v-for="(r, index) in current.report" :key="index" class="row spread">
+      <b>{{ r.target }}</b><span :class="{ ok: r.ok }">{{ r.message }}</span>
+    </div>
+  </details>
   <div class="row spread section-head">
     <h2>Нагрузка</h2>
     <WlSegmented
@@ -109,6 +118,11 @@ function toggle() {
 </template>
 
 <style scoped>
+.results { margin-top:12px; padding:12px 18px; font-size:13px; overflow-wrap:anywhere }
+.results summary { cursor:pointer; font-weight:550 }
+.results .row { margin-top:9px; border-top:1px solid var(--line); padding-top:9px }
+.results span { color:var(--amber); margin-left:11px }
+.results .ok { color:var(--mode) }
 .name > span:last-child { white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
 
 .banner { isolation:isolate; position:relative; padding:21px 24px; overflow:hidden;

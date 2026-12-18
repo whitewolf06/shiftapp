@@ -1,5 +1,7 @@
 //! Single-writer profile engine. No polling, background threads or implicit changes on drop.
 mod journal;
+mod outcome;
+pub use outcome::{Outcome, Report};
 mod process;
 #[cfg(test)]
 mod tests;
@@ -58,6 +60,7 @@ fn plan_restore(entry: Journal, current: Option<(Target, Priority)>) -> Restore 
 }
 
 pub struct Engine {
+    pub report: Report,
     dir: PathBuf,
     selected: Vec<Target>,
     // Entries stay pending until the last durable update, including after cleanup errors.
@@ -70,6 +73,7 @@ impl Engine {
     pub fn new(dir: PathBuf) -> Self {
         Self {
             dir,
+            report: Report::default(),
             selected: Vec::new(),
             pending: Vec::new(),
             cleanup: Vec::new(),
@@ -136,6 +140,14 @@ impl Engine {
 
     /// Accept the exact snapshot or keep the previous selection. Never discover replacements.
     pub fn select_group(&mut self, members: &[(u32, u64)]) -> Result<(), String> {
+        self.select_and_save(members, || Ok(()))
+    }
+
+    pub fn select_and_save(
+        &mut self,
+        members: &[(u32, u64)],
+        save: impl FnOnce() -> Result<(), String>,
+    ) -> Result<(), String> {
         self.require_work()?;
         if members.is_empty() {
             return Err("Выберите хотя бы один процесс.".into());
@@ -150,6 +162,7 @@ impl Engine {
             }
             selected.push(checked_target(pid, Some(creation))?);
         }
+        save()?;
         self.selected = selected;
         Ok(())
     }
