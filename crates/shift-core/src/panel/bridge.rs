@@ -29,6 +29,10 @@ pub enum Request {
     Configure {
         rules: crate::session::Rules,
     },
+    Policy {
+        scope: crate::session::Scope,
+        rule: crate::session::Rule,
+    },
     Startup {
         on: bool,
     },
@@ -209,7 +213,7 @@ impl crate::App {
             "light":self.popup.as_ref().is_some_and(Popup::light),"keys":&self.tray.keys[..3], "mark_key":self.tray.keys[3],
             "cpu":cpu,"ram":ram,"total_ram":conn.meters.total_ram(),
             "diagnostics":self.diagnostics.status(),
-            "docker":s.docker,"report":s.report,"automation":s.automation,
+            "policies":s.policies,"docker":s.docker,"report":s.report,"automation":s.automation,
             "page":conn.page,"navigation":conn.navigation
         })
     }

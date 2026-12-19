@@ -89,7 +89,7 @@ impl Engine {
                 self.report.process(
                     entry.target,
                     Ok(if automatic {
-                        "Сборка или тест · приоритет снижен"
+                        "Авто · приоритет снижен"
                     } else {
                         "Приоритет снижен"
                     }),

@@ -11,6 +11,29 @@ use std::{
 
 type Key = (u32, u64);
 
+pub enum Scope {
+    Projects(BTreeSet<PathBuf>),
+    NodeExcept(BTreeSet<PathBuf>),
+}
+
+impl Scope {
+    fn candidate(&self, name: &str) -> bool {
+        match self {
+            Self::Projects(_) => task::candidate(name),
+            Self::NodeExcept(_) => name == "node.exe",
+        }
+    }
+
+    fn allows(&self, root: &std::path::Path) -> bool {
+        match self {
+            Self::Projects(roots) => roots.contains(root),
+            Self::NodeExcept(except) => !except
+                .iter()
+                .any(|p| p.as_os_str().eq_ignore_ascii_case(root.as_os_str())),
+        }
+    }
+}
+
 #[derive(Default)]
 pub struct Changes {
     pub started: Vec<Key>,
@@ -24,7 +47,7 @@ pub struct Monitor {
 }
 
 impl Monitor {
-    pub fn start(roots: BTreeSet<PathBuf>, selected: Vec<Key>) -> Result<Self, String> {
+    pub fn start(scope: Scope, selected: Vec<Key>) -> Result<Self, String> {
         let (out, changes) = mpsc::sync_channel(1);
         let (stop, cancel) = mpsc::channel::<()>();
         let owner = identity::current()?;
@@ -33,10 +56,11 @@ impl Monitor {
             .spawn(move || {
                 let mut scan = Scan {
                     owner,
-                    roots,
+                    scope,
                     tracked: selected.iter().copied().collect(),
                     known: selected.into_iter().collect(),
-                    ..Default::default()
+                    retries: HashMap::new(),
+                    snapshot: Snapshot::default(),
                 };
                 let mut failed = false;
                 let mut quiet = 0;
@@ -51,8 +75,7 @@ impl Monitor {
                         None => {
                             failed = true;
                             Some(Err(
-                                "Не удалось проверить новые сборки. Повторяем проверку."
-                                    .to_string(),
+                                "Не удалось проверить процессы. Повторяем проверку.".to_string()
                             ))
                         }
                     };
@@ -94,10 +117,9 @@ impl Monitor {
     }
 }
 
-#[derive(Default)]
 struct Scan {
     owner: identity::Owner,
-    roots: BTreeSet<PathBuf>,
+    scope: Scope,
     snapshot: Snapshot,
     known: HashSet<Key>,
     tracked: HashSet<Key>,
@@ -120,11 +142,11 @@ impl Scan {
                 continue;
             }
             let name = String::from_utf16_lossy(process.name).to_ascii_lowercase();
-            if !task::candidate(&name) {
+            if !self.scope.candidate(&name) {
                 continue;
             }
             path.resize(32768, 0);
-            match inspect(&name, key, &self.owner, &self.roots, &mut path) {
+            match inspect(&name, key, &self.owner, &self.scope, &mut path) {
                 Some(true) => {
                     self.tracked.insert(key);
                     changes.started.push(key);
@@ -175,7 +197,7 @@ fn inspect(
     name: &str,
     (pid, creation): Key,
     owner: &identity::Owner,
-    roots: &BTreeSet<PathBuf>,
+    scope: &Scope,
     path: &mut [u16],
 ) -> Option<bool> {
     let handle = identity::verified(pid, name, owner, path)?;
@@ -183,8 +205,14 @@ fn inspect(
         return Some(false);
     }
     let dir = cwd::read(pid, creation)?;
-    if !project_root(&dir).is_some_and(|p| roots.contains(&p)) {
+    if !project_root(&dir).is_some_and(|p| scope.allows(&p)) {
         return Some(false);
     }
-    Some(cwd::task(pid, creation, name)? && identity::alive(&handle))
+    Some(
+        (matches!(scope, Scope::NodeExcept(_)) || cwd::task(pid, creation, name)?)
+            && identity::alive(&handle),
+    )
 }
+
+#[cfg(test)]
+mod tests;

@@ -14,7 +14,7 @@ pub(crate) struct Manager {
     root: PathBuf,
     selected: Vec<Entry>,
     pending: Vec<Entry>,
-    isolated: bool,
+    pub(super) isolated: bool,
 }
 
 impl Manager {
@@ -68,10 +68,14 @@ impl Manager {
     }
 
     pub fn game(&mut self) -> Result<(), String> {
-        if !self.selected() || self.active() {
+        self.game_plan(&self.selected.clone(), Instant::now())
+    }
+
+    pub(super) fn game_plan(&mut self, plan: &[Entry], start: Instant) -> Result<(), String> {
+        if plan.is_empty() || self.active() {
             return Ok(());
         }
-        for item in &self.selected {
+        for item in plan {
             self.report.add(
                 item.original.name.clone(),
                 Err("Ограничение не подтверждено"),
@@ -80,18 +84,21 @@ impl Manager {
         if self.isolated || !journal::load(&self.root)?.is_empty() {
             return Err("Восстанови Docker через «Работу».".into());
         }
-        let deadline = Instant::now() + ENTER_BUDGET;
-        let list = self.fetch(&self.selected)?;
-        for item in &self.selected {
+        let deadline = start + ENTER_BUDGET;
+        let list = self.fetch(plan)?;
+        for item in plan {
             item.validate()?;
-            if !list.iter().any(|c| item.eligible(c)) {
+            if !list
+                .iter()
+                .any(|c| item.eligible(c) && c.name == item.original.name)
+            {
                 return Err(format!(
                     "Контейнер {} изменился. Обнови список Docker.",
                     item.original.name
                 ));
             }
         }
-        if let Err(reason) = self.enter(deadline) {
+        if let Err(reason) = self.enter(plan, deadline) {
             if !self.active() {
                 return Err(reason);
             }
@@ -101,7 +108,7 @@ impl Manager {
             });
         }
         self.report.clear();
-        for item in &self.selected {
+        for item in plan {
             let message = match item.choice.mode {
                 super::Mode::Pause => "Пауза подтверждена".to_owned(),
                 super::Mode::Cpu => format!(
@@ -114,15 +121,15 @@ impl Manager {
         Ok(())
     }
 
-    fn enter(&mut self, deadline: Instant) -> Result<(), String> {
-        for batch in self.selected.chunks(BATCH) {
+    fn enter(&mut self, plan: &[Entry], deadline: Instant) -> Result<(), String> {
+        for batch in plan.chunks(BATCH) {
             if Instant::now() >= deadline {
                 return Err("Docker долго отвечает. Обнови список.".into());
             }
             // Publish only batches that may have reached Docker. A later failed
             // write leaves both the disk and in-memory plans at the prior prefix.
             let end = self.pending.len() + batch.len();
-            journal::save(&self.root, &self.selected[..end])?;
+            journal::save(&self.root, &plan[..end])?;
             self.pending.extend_from_slice(batch);
             let backend = &*self.backend;
             for result in parallel(batch, |entry| {

@@ -193,7 +193,9 @@ impl Frame<'_> {
             self.ink(Item::Group, p.text),
             Body,
         )?;
-        let count = if v.count > 0 {
+        let count = if v.automatic {
+            "Авто".to_string()
+        } else if v.count > 0 {
             v.count.to_string()
         } else {
             "Нет".into()

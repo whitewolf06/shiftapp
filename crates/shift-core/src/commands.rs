@@ -75,19 +75,15 @@ impl App {
         }
         let cmd = match item {
             Item::Work => menu::WORK,
-            Item::Game
-                if self.state.target.is_some()
-                    || !self.state.roots.is_empty()
-                    || !self.state.docker.items.is_empty() =>
-            {
-                menu::GAME
-            }
+            Item::Game if self.state.has_targets() => menu::GAME,
             Item::Projects => menu::DASHBOARD,
             Item::Review => menu::REVIEW,
             Item::Group
                 if self.state.target.is_none()
                     && self.state.roots.is_empty()
-                    && !self.state.docker.items.is_empty() =>
+                    && !self.state.policies.node.enabled
+                    && (!self.state.docker.items.is_empty()
+                        || self.state.policies.docker.enabled) =>
             {
                 menu::DOCKER
             }

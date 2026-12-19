@@ -23,6 +23,7 @@ pub(super) struct View {
     pub busy: bool,
     pub opening: bool,
     pub count: usize,
+    pub automatic: bool,
     pub status: String,
     pub cpu: Option<u32>,
     pub ram: Option<u32>,
@@ -34,11 +35,17 @@ impl View {
     pub fn sync(&mut self, state: &State, busy: bool) {
         self.active = state.active;
         self.busy = busy;
+        self.automatic = state.policies.any();
         self.count = state.members.len().max(state.roots.len()) + state.docker.items.len();
         self.status = if busy {
             "Применяем изменения…".into()
         } else if let Some(message) = state.error.as_deref() {
             message.lines().next().unwrap_or("Ошибка").to_owned()
+        } else if self.automatic && state.active {
+            format!(
+                "Процессы · {}   Docker · {}",
+                state.pending_count, state.docker.pending
+            )
         } else if state.active && state.automatic > 0 {
             format!(
                 "Приоритет снижен · {} · авто {}",
@@ -59,6 +66,8 @@ impl View {
             format!("Приоритет снижен · {}", processes(state.pending_count))
         } else if let Some(pid) = state.completed {
             format!("Сервер с PID {pid} завершён")
+        } else if self.automatic {
+            state.policies.label().into()
         } else if !state.docker.items.is_empty() {
             format!(
                 "Процессы · {}   Docker · {}",
@@ -76,7 +85,7 @@ impl View {
     }
 
     pub fn enabled(&self, item: Item) -> bool {
-        item == Close || (!self.busy && (item != Game || self.count > 0))
+        item == Close || (!self.busy && (item != Game || self.automatic || self.count > 0))
     }
 
     pub fn hit(&self, x: i32, y: i32) -> Option<Item> {

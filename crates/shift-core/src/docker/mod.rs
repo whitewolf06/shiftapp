@@ -1,5 +1,6 @@
-//! Only explicit choices from a recent, local Docker Desktop inventory.
+//! Manual choices and opt-in pause rules use verified local Docker Desktop runs.
 mod api;
+mod automatic;
 mod http;
 mod journal;
 #[cfg(test)]

@@ -62,6 +62,7 @@ fn later_save_failure_reverts_the_published_prefix_and_keeps_failed_restores() {
         let mut plan = group(&lab, 5);
         // The first batch fits. The fifth record would exceed the journal limit.
         plan[4].original.name = "x".repeat(256 * 1024);
+        lab.state().rows[4].name.clone_from(&plan[4].original.name);
         m.choose(plan).unwrap();
         lab.state().fail = fail_restore.then_some(Change::Resume);
         let err = m.game().unwrap_err();
@@ -113,4 +114,45 @@ fn one_failed_inspect_leaves_only_that_container_pending_across_restart() {
     lab.manager().work().unwrap();
     assert_eq!(lab.state().calls, [(container(2).id, Change::Resume)]);
     assert!(journal::load(&lab.dir).unwrap().is_empty());
+}
+
+#[test]
+fn automatic_pause_uses_new_runs_skips_exceptions_and_preserves_manual_plan() {
+    let lab = Lab::new();
+    let mut m = lab.manager();
+    m.choose(lab.plan()).unwrap();
+    let manual = m.status().items;
+    let mut rows: Vec<_> = (1..=4).map(container).collect();
+    rows[0].paused = true;
+    rows[2].running = false;
+    rows[1].id = container(99).id;
+    lab.state().rows = rows.clone();
+    let except = [rows[1].name.clone()].into_iter().collect();
+    m.pause_snapshot(&rows, &except, std::time::Instant::now())
+        .unwrap();
+    assert_eq!(m.status().pending, 1);
+    assert_eq!(m.status().items, manual);
+    m.work().unwrap();
+    let id = rows[3].id.clone();
+    assert_eq!(
+        lab.state().calls,
+        [(id.clone(), Change::Pause), (id, Change::Resume)]
+    );
+    assert_eq!(lab.state().rows, rows);
+}
+
+#[test]
+fn renamed_before_pause_or_over_limit_never_applies_a_partial_rule() {
+    let lab = Lab::new();
+    let mut m = lab.manager();
+    let rows = lab.state().rows.clone();
+    lab.state().rows[0].name = "renamed".into();
+    let many: Vec<_> = (1..=65).map(container).collect();
+    for snapshot in [rows, many] {
+        assert!(
+            m.pause_snapshot(&snapshot, &Default::default(), std::time::Instant::now())
+                .is_err()
+        );
+    }
+    assert!(lab.state().calls.is_empty());
 }

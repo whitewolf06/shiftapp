@@ -63,6 +63,7 @@ pub struct Engine {
     pub report: Report,
     dir: PathBuf,
     selected: Vec<Target>,
+    suspended: Option<Vec<Target>>,
     // Entries stay pending until the last durable update, including after cleanup errors.
     pending: Vec<Journal>,
     // Completed records that could not yet be removed from disk. Never replay them in memory.
@@ -75,8 +76,19 @@ impl Engine {
             dir,
             report: Report::default(),
             selected: Vec::new(),
+            suspended: None,
             pending: Vec::new(),
             cleanup: Vec::new(),
+        }
+    }
+
+    /// Only change the selection source after verifying that no recovery is pending.
+    pub fn use_automatic_only(&mut self, on: bool) {
+        debug_assert!(!self.active());
+        if on && self.suspended.is_none() {
+            self.suspended = Some(std::mem::take(&mut self.selected));
+        } else if !on && let Some(saved) = self.suspended.take() {
+            self.selected = saved;
         }
     }
 
@@ -113,8 +125,9 @@ impl Engine {
 
     pub fn forget_exited(&mut self, pid: u32, creation: u64) {
         if !self.active() {
-            self.selected
-                .retain(|t| (t.pid, t.creation) != (pid, creation));
+            for group in self.suspended.iter_mut().chain([&mut self.selected]) {
+                group.retain(|t| (t.pid, t.creation) != (pid, creation));
+            }
         }
     }
 

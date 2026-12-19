@@ -1,0 +1,66 @@
+use super::{Monitor, Session, join};
+
+impl Session {
+    pub(super) fn game(&mut self) -> Result<(), String> {
+        if self.roots.is_empty() && !self.policies.node.enabled {
+            return self.apply_selection();
+        }
+        if self.active() {
+            return Ok(());
+        }
+        self.engine.require_work()?;
+        // A build may have finished since selection. Keep the project rule alive.
+        self.engine.follow(&[], &self.engine.identities())?;
+        if (self.engine.target().is_some()
+            || self.docker.selected()
+            || self.policies.docker.enabled)
+            && let Err(error) = self.apply_selection()
+        {
+            return join(Err(error), self.work());
+        }
+        match Monitor::start(self.watch_scope(), self.engine.identities()) {
+            Ok(monitor) => {
+                self.monitor = Some(monitor);
+                Ok(())
+            }
+            Err(error) => join(Err(error), self.work()),
+        }
+    }
+
+    fn apply_selection(&mut self) -> Result<(), String> {
+        if !self.docker.selected() && !self.policies.docker.enabled {
+            return self.engine.game();
+        }
+        if self.active() {
+            return Ok(());
+        }
+        if self.engine.target().is_some() {
+            if let Err(e) = self.engine.game() {
+                return join(Err(e), self.engine.work());
+            }
+        } else {
+            self.engine.require_work()?;
+        }
+        let result = if self.policies.docker.enabled {
+            self.docker.pause_all(&self.policies.docker.except)
+        } else {
+            self.docker.game()
+        };
+        if let Err(e) = result {
+            return join(Err(e), self.engine.work());
+        }
+        self.docker_rule_active = self.policies.docker.enabled;
+        Ok(())
+    }
+
+    pub(super) fn work(&mut self) -> Result<(), String> {
+        self.monitor = None;
+        self.docker_rule_active = false;
+        let windows = if self.recovering {
+            self.engine.recover()
+        } else {
+            self.engine.work()
+        };
+        join(windows, self.docker.work())
+    }
+}

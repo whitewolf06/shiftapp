@@ -213,6 +213,7 @@ impl App {
             return;
         }
         let action = match request {
+            Request::Policy { scope, rule } => Action::Policy(scope, rule),
             Request::Configure { rules } => Action::Configure(rules),
             Request::Startup { on } => Action::Startup(on),
             Request::Resume => Action::Resume,

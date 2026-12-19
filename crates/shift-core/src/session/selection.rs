@@ -12,7 +12,7 @@ impl Session {
                 let windows = self.load_roots();
                 let containers = settings::read_containers(&self.dir)
                     .and_then(|items| self.docker.choose(items));
-                return join(windows, containers);
+                return join(join(windows, containers), self.load_policies());
             }
         }
         Ok(())

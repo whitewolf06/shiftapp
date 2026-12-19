@@ -1,5 +1,8 @@
+mod activation;
 mod automation;
+mod policies;
 mod selection;
+pub(crate) use policies::{Policies, Rule, Scope};
 mod startup;
 pub(crate) use automation::Rules;
 mod settings;
@@ -15,6 +18,7 @@ use std::{collections::BTreeSet, path::PathBuf};
 #[derive(Debug)]
 pub enum Action {
     Configure(Rules),
+    Policy(Scope, Rule),
     Startup(bool),
     Resume,
     Choose(Selection),
@@ -32,6 +36,7 @@ pub enum Action {
 pub struct State {
     pub automation: automation::Status,
     pub docker: docker::Status,
+    pub policies: Policies,
     pub report: Vec<shift_core::profile::Outcome>,
     pub target: Option<u32>,
     pub roots: BTreeSet<PathBuf>,
@@ -51,6 +56,8 @@ pub struct Session {
     load_settings: bool,
     engine: Engine,
     docker: docker::Manager,
+    policies: Policies,
+    docker_rule_active: bool,
     sample: Option<Child>,
     label: Option<String>,
     recovering: bool,
@@ -67,6 +74,8 @@ impl Session {
             engine: Engine::new(config.dir.clone()),
             docker: docker::Manager::new(&config.dir, config.test),
             sample: None,
+            policies: Policies::default(),
+            docker_rule_active: false,
             label: None,
             recovering: true,
             roots: BTreeSet::new(),
@@ -95,8 +104,12 @@ impl Session {
         let tracked = self.engine.automatic();
         let automatic = tracked.len();
         members.extend(tracked);
-        let docker = self.docker.status();
+        let mut docker = self.docker.status();
+        if self.policies.docker.enabled {
+            docker.items.clear();
+        }
         let title = match members.as_slice() {
+            [] if self.policies.any() => self.policies.label().into(),
             [] if !self.roots.is_empty() => {
                 format!("Проектов под наблюдением · {}", self.roots.len())
             }
@@ -113,6 +126,7 @@ impl Session {
         };
         State {
             automation: self.auto.status.clone(),
+            policies: self.policies.clone(),
             docker,
             report: self
                 .engine
@@ -123,7 +137,11 @@ impl Session {
                 .cloned()
                 .collect(),
             target: self.engine.target(),
-            roots: self.roots.clone(),
+            roots: if self.policies.node.enabled {
+                BTreeSet::new()
+            } else {
+                self.roots.clone()
+            },
             automatic,
             pending_count: self.engine.pending_count(),
             members,
@@ -154,10 +172,17 @@ impl Session {
         }
         let mut completed = None;
         let result = match action {
-            Configure(_) | Resume | Choose(_) | Docker(_) | Clear | Demo
+            Policy(..) | Configure(_) | Resume | Choose(_) | Docker(_) | Clear | Demo
                 if self.active() || self.recovering =>
             {
                 Err("Сначала верни режим «Работа».".into())
+            }
+            Policy(scope, rule) => self.set_rule(scope, rule),
+            Choose(_) | Clear | Demo if self.policies.node.enabled => {
+                Err("Сначала отключи общее правило Node.js.".into())
+            }
+            Docker(_) if self.policies.docker.enabled => {
+                Err("Сначала отключи общую паузу Docker.".into())
             }
             Configure(rules) => self.auto.configure(&self.dir, rules),
             Resume => {
@@ -198,7 +223,10 @@ impl Session {
     }
 
     fn active(&self) -> bool {
-        self.engine.active() || self.docker.active() || self.monitor.is_some()
+        self.engine.active()
+            || self.docker.active()
+            || self.monitor.is_some()
+            || self.docker_rule_active
     }
 
     pub fn observe(&mut self) -> Option<State> {
@@ -208,60 +236,6 @@ impl Session {
         let changes = self.monitor.as_mut()?.next()?;
         let result = changes.and_then(|c| self.engine.follow(&c.started, &c.ended));
         Some(self.snapshot(result, false))
-    }
-
-    fn game(&mut self) -> Result<(), String> {
-        if self.roots.is_empty() {
-            return self.apply_selection();
-        }
-        if self.active() {
-            return Ok(());
-        }
-        self.engine.require_work()?;
-        // A build may have finished since selection. Keep the project rule alive.
-        self.engine.follow(&[], &self.engine.identities())?;
-        if (self.engine.target().is_some() || self.docker.selected())
-            && let Err(error) = self.apply_selection()
-        {
-            return join(Err(error), self.work());
-        }
-        match Monitor::start(self.roots.clone(), self.engine.identities()) {
-            Ok(monitor) => {
-                self.monitor = Some(monitor);
-                Ok(())
-            }
-            Err(error) => join(Err(error), self.work()),
-        }
-    }
-
-    fn apply_selection(&mut self) -> Result<(), String> {
-        if !self.docker.selected() {
-            return self.engine.game();
-        }
-        if self.active() {
-            return Ok(());
-        }
-        if self.engine.target().is_some() {
-            if let Err(e) = self.engine.game() {
-                return join(Err(e), self.engine.work());
-            }
-        } else {
-            self.engine.require_work()?;
-        }
-        if let Err(e) = self.docker.game() {
-            return join(Err(e), self.engine.work());
-        }
-        Ok(())
-    }
-
-    fn work(&mut self) -> Result<(), String> {
-        self.monitor = None;
-        let windows = if self.recovering {
-            self.engine.recover()
-        } else {
-            self.engine.work()
-        };
-        join(windows, self.docker.work())
     }
 }
 
