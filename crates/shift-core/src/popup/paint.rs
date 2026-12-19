@@ -29,8 +29,8 @@ const DARK: Palette = Palette {
     border: 0x38444f,
     text: 0xeef2f5,
     muted: 0xbfc9d2,
-    work: 0x53d4be,
-    game: 0xf2a46e,
+    work: 0xff9c55,
+    game: 0x5adc92,
     ram: 0x87b7dc,
 };
 
@@ -41,8 +41,8 @@ const LIGHT: Palette = Palette {
     border: 0xcfd8de,
     text: 0x18232e,
     muted: 0x455563,
-    work: 0x007367,
-    game: 0xa54c16,
+    work: 0xab470b,
+    game: 0x09763e,
     ram: 0x31658f,
 };
 
@@ -98,7 +98,7 @@ impl Frame<'_> {
         };
         if chosen || focused {
             let edge = if focused {
-                p.work
+                self.mode
             } else {
                 mix(p.bg, self.mode, 0.35)
             };
@@ -112,7 +112,7 @@ impl Frame<'_> {
         let p = self.palette;
         let line = mix(p.panel, p.border, 0.65);
         c.frame(16., p.border, p.panel);
-        glyph::logo(c, self.mode, if self.view.active { p.work } else { p.ram });
+        glyph::logo(c, self.mode, p.ram);
         self.button(c, Item::More, [268., 13., 32., 34.]);
         self.button(c, Item::Close, [301., 13., 34., 34.]);
         icon(c, Glyph::More, [284., 30.], self.ink(Item::More, p.muted));
@@ -128,7 +128,7 @@ impl Frame<'_> {
             if self.view.busy { p.muted } else { self.mode },
         );
         for (x, glyph, reading, color) in [
-            (22., Glyph::Cpu, self.view.cpu, p.work),
+            (22., Glyph::Cpu, self.view.cpu, self.mode),
             (189., Glyph::Memory, self.view.ram, p.ram),
         ] {
             icon(c, glyph, [x + 7.5, 168.], p.muted);

@@ -34,6 +34,7 @@ export async function checkPolicies(page, button, capture) {
   await visit('overview')
   await capture('rules-work')
   await visit('game')
+  await expect(page.getByText('Docker на паузе · 3')).toBeVisible()
   await capture('rules-game')
   await visit('docker')
   await expect(page.getByText('На паузе ShiftApp · 3')).toBeVisible()

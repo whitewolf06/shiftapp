@@ -38,7 +38,7 @@ async function verifyPanel() {
       await expect(badge).toBeInViewport({ ratio: 1 })
       await page.mouse.move(0, 0)
       await page.evaluate(() => document.fonts.ready)
-      const clipping = await page.evaluate(() => [...document.querySelectorAll('.listing, main, .grid, aside, .toolbar, .diagnostics .surface, .servers article')]
+      const clipping = await page.evaluate(() => [...document.querySelectorAll('.listing, main, .grid, aside, .toolbar, .diagnostics .surface, .servers article, .modes, .mode')]
         .filter(el => el.scrollWidth > el.clientWidth + 1).map(el => el.className))
       assert.deepEqual(clipping, [])
       await page.screenshot({ path: `${output + name  }.png` })
@@ -62,10 +62,17 @@ async function verifyPanel() {
     assert.equal(await page.evaluate(() => window.fixture.state.members[0].creation), '133456789012348124')
     assert.deepEqual(await page.evaluate(() => window.fixture.state.watch), ['C:\\Example\\whitelife'])
     await page.waitForFunction(() => window.fixture.actions.filter(kind => kind === 'status').length >= 13, null, { timeout: 20_000 })
+    await expect(page.locator('html')).toHaveAttribute('data-mode', 'work')
+    await expect(page.getByTestId('work')).toHaveAttribute('aria-pressed', 'true')
+    await expect(page.locator('main .mode')).toHaveCount(2)
+    await expect(page.locator('main .metric')).toHaveCount(2)
+    await expect(page.locator('main .table-shell')).toHaveCount(0)
     await capture('overview')
     await page.getByTestId('game').click()
-    await expect(page.getByText('К восстановлению · 3 процесса')).toBeVisible()
-    await expect(page.getByRole('heading', { name: 'Игра' })).toBeVisible()
+    await expect(page.getByText('Приоритет снижен · 3 процесса')).toBeVisible()
+    await expect(page.getByTestId('game')).toHaveAttribute('aria-pressed', 'true')
+    await expect(page.locator('html')).toHaveAttribute('data-mode', 'game')
+    await expect(page.getByTestId('work')).toBeEnabled()
     await capture('game')
     // A build was picked up while the overview was open. Opening Projects should
     // refresh its inventory without the user having to request a new sample.
@@ -124,6 +131,7 @@ async function verifyPanel() {
     await button('Тёмная тема').waitFor()
     await page.setViewportSize({ width: 820, height: 540 })
     await capture('light-narrow')
+    await expect(page.locator('.metric').last()).toBeInViewport({ ratio: 1 })
     await page.getByTestId('projects').click()
     await capture('projects-narrow')
     await button('Сбросить').click()

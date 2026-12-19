@@ -1,12 +1,12 @@
 /* Override the Legato theme at its root so teleported dialogs inherit it too. */
 :root {
-  --primary:#53d4be;
+  --work:#ff9c55;
+  --game:#5adc92;
+  --primary:var(--work);
   --secondary:#87b7dc;
-  --third:#f2a46e;
+  --third:#f89583;
   --mode:var(--primary);
   --brand-tail:var(--secondary);
-  --mode-bright:#53d4be;
-  --tail-bright:#87b7dc;
   --wl-palette-bg:#11161b;
   --wl-palette-bg-raised:#1a2026;
   --wl-palette-bg-soft:#222a32;
@@ -31,15 +31,13 @@
   --amber:#ffb56d;
 }
 :root[data-mode="game"] {
-  --mode:var(--third);
-  --brand-tail:var(--primary);
-  --mode-bright:#f2a46e;
-  --tail-bright:#53d4be;
+  --primary:var(--game);
 }
 :root[data-wl-theme="legato"] {
-  --primary:#007367;
+  --work:#ab470b;
+  --game:#09763e;
   --secondary:#31658f;
-  --third:#a54c16;
+  --third:#ad3920;
   --wl-palette-bg:#f9fbfc;
   --wl-palette-bg-raised:white;
   --wl-palette-bg-soft:#eef2f5;

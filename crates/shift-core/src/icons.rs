@@ -116,9 +116,9 @@ const RIBBON: &[(f32, f32)] = &[
     (5.0, 22.0),
 ];
 
-const TURQUOISE: [u16; 3] = [0x53, 0xd4, 0xbe];
+const WORK: [u16; 3] = [0xff, 0x9c, 0x55];
 const STEEL: [u16; 3] = [0x87, 0xb7, 0xdc];
-const COPPER: [u16; 3] = [0xf2, 0xa4, 0x6e];
+const GAME: [u16; 3] = [0x5a, 0xdc, 0x92];
 
 fn inside(x: f32, y: f32) -> bool {
     let mut hit = false;
@@ -133,11 +133,8 @@ fn inside(x: f32, y: f32) -> bool {
 }
 
 fn render_pixel(col: usize, row: usize, size: usize, active: bool) -> [u8; 4] {
-    let (top, bottom) = if active {
-        (COPPER, TURQUOISE)
-    } else {
-        (TURQUOISE, STEEL)
-    };
+    let top = if active { GAME } else { WORK };
+    let bottom = STEEL;
     let scale = 32.0 / size as f32;
     let mut bgra = [0u16; 4];
     for sy in 0..4 {
@@ -171,12 +168,12 @@ mod tests {
     use super::render_pixel;
 
     #[test]
-    fn tray_modes_use_the_two_prototype_ribbons_at_smallest_size() {
-        let turquoise = [0xbe, 0xd4, 0x53, 255];
-        assert_eq!(render_pixel(8, 3, 16, false), turquoise);
-        assert_eq!(render_pixel(7, 12, 16, false), [0xdc, 0xb7, 0x87, 255]);
-        assert_eq!(render_pixel(8, 3, 16, true), [0x6e, 0xa4, 0xf2, 255]);
-        assert_eq!(render_pixel(7, 12, 16, true), turquoise);
+    fn tray_modes_use_orange_and_green_at_smallest_size() {
+        let steel = [0xdc, 0xb7, 0x87, 255];
+        assert_eq!(render_pixel(8, 3, 16, false), [0x55, 0x9c, 0xff, 255]);
+        assert_eq!(render_pixel(7, 12, 16, false), steel);
+        assert_eq!(render_pixel(8, 3, 16, true), [0x92, 0xdc, 0x5a, 255]);
+        assert_eq!(render_pixel(7, 12, 16, true), steel);
     }
 
     #[test]

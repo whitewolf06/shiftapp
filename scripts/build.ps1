@@ -1,12 +1,13 @@
 #requires -Version 7.0
 [CmdletBinding()]
-param([switch]$Offline, [switch]$PackageOnly)
+param([switch]$Offline, [switch]$PackageOnly, [switch]$SideBySide)
 Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
 $root=Split-Path -Parent $PSScriptRoot
 Push-Location -LiteralPath $root
 try {
     $tauri='apps/panel/src-tauri'
+    $coreTarget=if ($SideBySide) { 'target/side-by-side' } else { 'target' }
     $version=(Get-Content -Raw -LiteralPath "$tauri/tauri.conf.json" | ConvertFrom-Json).version
     if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'Invalid version.' }
     foreach ($manifest in @('crates/shift-core/Cargo.toml', "$tauri/Cargo.toml")) {
@@ -20,7 +21,7 @@ try {
         if ($LASTEXITCODE) { throw 'Could not install panel dependencies.' }
         & pnpm --dir apps/panel build
         if ($LASTEXITCODE) { throw 'Could not build the panel assets.' }
-        & cargo build --release --locked -p shift-core @options
+        & cargo build --release --locked -p shift-core --target-dir $coreTarget @options
         if ($LASTEXITCODE) { throw 'Could not build the tray.' }
         & cargo build --manifest-path "$tauri/Cargo.toml" --release --locked @options
         if ($LASTEXITCODE) { throw 'Could not build the panel host.' }
@@ -34,9 +35,11 @@ try {
         }
         if ((Get-FileHash -LiteralPath $Destination).Hash -ne $hash) {throw "Copy failed: $Destination"}
     }
-    Copy-ReleasePart "$tauri/target/release/shift-ui.exe" 'target/release/shift-ui.exe'
-    Copy-ReleasePart 'target/release/shift-core.exe' "$folder/ShiftApp.exe"
-    Copy-ReleasePart 'target/release/shift-ui.exe' "$folder/shift-ui.exe"
+    if (!$SideBySide) {
+        Copy-ReleasePart "$tauri/target/release/shift-ui.exe" 'target/release/shift-ui.exe'
+    }
+    Copy-ReleasePart "$coreTarget/release/shift-core.exe" "$folder/ShiftApp.exe"
+    Copy-ReleasePart "$tauri/target/release/shift-ui.exe" "$folder/shift-ui.exe"
     foreach ($name in 'OFL.txt','Onest-OFL.txt','FONTLOG.txt') {
         Copy-ReleasePart "crates/shift-core/assets/fonts/$name" "$folder/licenses/$name"
     }
