@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { Server, ServerScan } from './client'
-import { CheckCheck, Clock3, Info, LockKeyhole, RefreshCw, Server as ServerIcon } from '@lucide/vue'
+import { CheckCheck, Clock3, Info, LockKeyhole, OctagonX, RefreshCw, Server as ServerIcon } from '@lucide/vue'
 import { WlButton } from 'legato-ui'
 import { computed, onMounted, onUnmounted, ref, shallowRef } from 'vue'
 import { getServers } from './client'
@@ -122,10 +122,13 @@ onUnmounted(() => { mounted = false })
           <LockKeyhole :size="14" />Только просмотр
         </span>
         <WlButton
-          v-else variant="ghost" :aria-label="`Завершить PID ${item.pid}`"
+          v-else class="finish" variant="secondary" title="Перед завершением попросим подтверждение" :aria-label="`Завершить PID ${item.pid}`"
           :disabled="busy || !!problem" @click="confirm(item)"
         >
-          {{ confirming === item.pid ? 'Ждём ответа…' : 'Завершить…' }}
+          <template #icon>
+            <OctagonX :size="16" />
+          </template>
+          {{ confirming === item.pid ? 'Ждём ответа…' : 'Завершить процесс' }}
         </WlButton>
       </div>
       <dl>
@@ -145,7 +148,7 @@ onUnmounted(() => { mounted = false })
       </div>
     </article>
     <p v-if="snapshot?.items.length && !readOnly" class="muted footer">
-      Перед завершением ShiftApp попросит подтверждение и ещё раз проверит сервер.
+      ShiftApp ещё раз проверит сервер и запросит подтверждение. Несохранённые данные процесса могут потеряться.
     </p>
   </section>
 </template>
@@ -161,6 +164,15 @@ onUnmounted(() => { mounted = false })
 .empty svg { margin:0 auto 9px }
 article { padding:16px 19px 12px }
 .identity { gap:12px }
+.identity .finish {
+  --danger:#ff958b;
+  color:var(--danger);
+  border:1px solid color-mix(in srgb,var(--danger) 44%,transparent);
+  background:color-mix(in srgb,var(--danger) 7%,var(--wl-bg-raised));
+  white-space:nowrap;
+}
+:global([data-wl-theme="legato"] .servers .identity .finish) { --danger:#ac321d }
+.identity .finish:hover { background:color-mix(in srgb,var(--danger) 16%,var(--wl-bg-raised)) }
 .symbol { display:grid; place-items:center; width:38px; height:38px; border-radius:10px; background:var(--wl-accent-soft) }
 .name { min-width:0; flex:1 }
 .name h2 { font-size:16px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }

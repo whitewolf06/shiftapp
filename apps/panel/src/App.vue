@@ -6,7 +6,7 @@ import { defineAsyncComponent, nextTick, onMounted, onUnmounted, ref, watch } fr
 import Brand from './Brand.vue'
 import Mark from './Mark.vue'
 import { busy, changed, chosen, control, current, dark, error, game, group, navigate, page,
-  pages, reset, run, selected, switching, usePanel, watched } from './model'
+  pages, policies, reset, run, selected, switching, usePanel, watched } from './model'
 import Overview from './Overview.vue'
 import { root } from './selection'
 
@@ -63,7 +63,8 @@ onUnmounted(() => {
         >
           <component :is="item.icon" :size="18" />
           <span>{{ pages[item.key] }}</span>
-          <em v-if="item.key === 'docker' && current?.docker?.items.length">{{ current.docker.items.length }}</em>
+          <em v-if="(item.key === 'docker' && policies?.docker.enabled) || (item.key === 'projects' && policies?.node.enabled)">Авто</em>
+          <em v-else-if="item.key === 'docker' && current?.docker?.items.length">{{ current.docker.items.length }}</em>
           <i
             v-if="item.key === 'diagnostics' && current?.diagnostics?.recording"
             class="recording" title="Идёт запись" data-testid="recording"
@@ -81,13 +82,19 @@ onUnmounted(() => {
           </button>
         </div>
         <button
-          v-for="p in group" :key="root(p)" class="row nav shortcut" :title="p.root ?? p.name"
+          v-for="p in policies?.node.enabled ? [] : group" :key="root(p)" class="row nav shortcut" :title="p.root ?? p.name"
           @click="navigate('projects', root(p))"
         >
           <Mark :project="p" small /><span>{{ p.name }}</span><em>{{ p.members.filter(chosen).length }}</em>
         </button>
-        <button v-if="!group.length" class="link" @click="navigate('projects')">
+        <button v-if="policies?.node.enabled" class="link" @click="navigate('projects')">
+          Node.js · {{ policies.node.except.length ? `кроме ${policies.node.except.length}` : 'все проекты' }}
+        </button>
+        <button v-else-if="!group.length" class="link" @click="navigate('projects')">
           {{ selected.length || watched.length ? current?.title : 'Выбрать проекты' }}
+        </button>
+        <button v-if="policies?.docker.enabled" class="link" @click="navigate('docker')">
+          Docker · {{ policies.docker.except.length ? `кроме ${policies.docker.except.length}` : 'пауза всем' }}
         </button>
       </section>
       <div class="tools">
@@ -163,7 +170,7 @@ onUnmounted(() => {
 [role=alert] { margin:0 26px 12px; padding:10px 14px; color:var(--amber);
   background:var(--wl-bg-raised); border-radius:var(--wl-radius); overflow-wrap:anywhere }
 header .title, aside :deep(.brand > *) { pointer-events:none }
-.saved .link { padding:4px 11px; text-align:left; overflow-wrap:anywhere }
+.saved .link { display:block; padding:4px 11px; text-align:left; overflow-wrap:anywhere }
 aside { background:var(--soft); border-right:1px solid var(--line); padding:0 12px; display:flex; flex-direction:column; overflow:auto }
 aside .brand { height:74px; flex:none; padding-left:11px }
 .nav { position:relative; padding:0 12px; height:41px; margin:3px 0; width:100%; font-size:13.5px; font-weight:500;
@@ -192,7 +199,7 @@ main { padding:0 26px 24px; overflow:auto; flex:1; scrollbar-width:thin; scrollb
 kbd { padding:4px 8px; background:var(--wl-bg-soft); border-radius:6px; font:500 13px var(--wl-font) }
 @media (max-width:1000px) {
   .window { width:100%; height:100dvh; grid-template-columns:62px minmax(0,1fr); border-radius:0; border:none }
-  .nav span,.nav b,.saved,.state span,.state i,.separator { display:none }
+  .nav span,.nav b,.nav em,.saved,.state span,.state i,.separator { display:none }
   .nav,.state,aside .brand { padding:0; justify-content:center }
   .recording { position:absolute; right:5px; top:6px }
   aside { padding:0 8px }

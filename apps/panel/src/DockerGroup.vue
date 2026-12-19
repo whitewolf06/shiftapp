@@ -10,6 +10,7 @@ import { groupPlan } from './dockerGroup'
 const props = defineProps<{
   rows: Container[]
   game: boolean
+  auto?: boolean
   busy: boolean
   ready: boolean
   message: string
@@ -75,7 +76,7 @@ watch([query, draft, disabled], () => {
       </template>
     </WlInput>
     <span class="status" role="status" :class="{ warning: fault }" :title="fault || message">{{ message }}</span>
-    <template v-if="!game">
+    <template v-if="!game && !auto">
       <WlButton variant="ghost" class="bulk" data-testid="group-limit" :disabled="disabled" @click="showBudget">
         <template #icon>
           <Cpu :size="16" />

@@ -32,6 +32,7 @@ export function installTestClient(version) {
     diagnostics,
     mark_key: true,
     automation: { enabled: false, startup: false, owned: false, held: false, isolated: true, paths: [], warning: null },
+    policies: { node: { enabled: false, except: [] }, docker: { enabled: false, except: [] } },
     docker: { pending: 0, items: [] },
     active: false, busy: false, members: [], pending_count: 0, error: null, light: false, keys: [true, true, false],
     cpu: 32, ram: 53, total_ram: 64e9, title: 'Выбери проект', page: 'overview', navigation: 1,
@@ -127,6 +128,11 @@ export function installTestClient(version) {
             return item.mode === 'pause' ? { ...c, paused: true } : { ...c, nano: item.milli * 1e6 }
           })
         }
+        if (kind === 'policy') {
+          if (state.active || state.automation.isolated)
+            throw new Error('Правила заблокированы')
+          state.policies[request.scope] = structuredClone(request.rule)
+        }
         if (kind === 'docker') {
           if (window.fixture.rejectDocker)
             throw new Error('Контейнер перезапущен')
@@ -161,7 +167,9 @@ export function installTestClient(version) {
         if (kind === 'game' || kind === 'work') {
           state.active = kind === 'game'
           state.pending_count = state.active ? state.members.length : 0
-          state.docker.pending = state.active ? state.docker.items.length : 0
+          state.docker.pending = !state.active ? 0 : state.policies.docker.enabled
+            ? containers.filter(c => c.running && !c.paused && !state.policies.docker.except.includes(c.name)).length
+            : state.docker.items.length
         }
         if (kind === 'autoenable' || kind === 'autodisable')
           diagnostics.auto = kind === 'autoenable'

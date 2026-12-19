@@ -1,7 +1,7 @@
 import type { Container, ContainerStats } from '../src/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { getContainerStats } from '../src/client'
-import { orderBy, summarize } from '../src/containerStats'
+import { orderBy, summarize, withRecent } from '../src/containerStats'
 
 const a: Container = {
   id: 'a'.repeat(64), name: 'first', started: 'today', running: true, paused: false, quota: 0, period: 0, nano: 0,
@@ -26,6 +26,18 @@ describe('container metrics', () => {
     expect(partial.ram).toBe(3e9)
     expect(partial.incomplete).toBe(true)
     expect(summarize([a, b]).cpu).toBeNull()
+  })
+  it('marks cached rows, never counts them and never crosses a restart', () => {
+    const data = withRecent([a, b], undefined, [stats])
+    expect(data.cpu).toBeNull()
+    expect(data.ram).toBeNull()
+    expect(data.data.get(a.id)).toEqual({ cpu: 120, ram: 1e9, stale: true })
+    const partial = withRecent([a, b], { ...stats, items: stats.items.map(s => ({ ...s, cpu: null, ram: 0 })) }, [stats])
+    expect(partial.data.get(b.id)).toMatchObject({ cpu: 0, ram: 0, stale: true })
+    expect(partial.cpu).toBeNull()
+    expect(partial.ram).toBe(0)
+    expect(withRecent([{ ...a, started: 'new' }], undefined, [stats]).stale).toBe(false)
+    expect(withRecent([a], undefined, []).data.get(a.id)?.cpu).toBeNull()
   })
   it('rejects stale readings and excludes stopped containers', () => {
     const fresh = { ...a, started: 'tomorrow' }

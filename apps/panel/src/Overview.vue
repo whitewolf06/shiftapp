@@ -5,7 +5,7 @@ import { computed, ref } from 'vue'
 import Empty from './Empty.vue'
 import Graph from './Graph.vue'
 import Mark from './Mark.vue'
-import { busy, current, game, inventoryError, navigate, projects, run, selected, watched } from './model'
+import { busy, current, game, hasRules, inventoryError, navigate, projects, run, selected, watched } from './model'
 import Refresh from './Refresh.vue'
 import { memory, percent, processes, root } from './selection'
 import Wave from './Wave.vue'
@@ -13,7 +13,7 @@ import Wave from './Wave.vue'
 const period = ref('5')
 const periods = ['1', '5', '15'].map(value => ({ label: `${value  } мин`, value }))
 
-const target = computed(() => selected.value.length || watched.value.length || current.value?.docker?.items.length)
+const target = computed(() => hasRules.value || selected.value.length || watched.value.length || current.value?.docker?.items.length)
 const summary = computed(() => {
   const state = current.value
   const count = game.value ? state?.pending_count : selected.value.length

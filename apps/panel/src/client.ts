@@ -1,4 +1,6 @@
+import type { Policies, PolicyAction } from './policies'
 import type { Automation, Settings } from './rules'
+import { validPolicies } from './policies'
 import { validRules } from './rules'
 
 // FILETIME exceeds Number.MAX_SAFE_INTEGER. The core owns process identity.
@@ -83,6 +85,7 @@ interface Diagnostics {
 
 export interface Status {
   version?: string
+  policies?: Policies
   automation?: Automation
   active: boolean
   busy: boolean
@@ -130,7 +133,7 @@ interface DesktopWindow {
 }
 
 type Request =
-  | Settings
+  | Settings | PolicyAction
   | { kind: 'pickgame' }
   | { kind: 'history', file: string | null, at: number | null }
   | { kind: 'status' | 'work' | 'game' | 'theme' | 'resume' | DiagnosticAction }
@@ -202,6 +205,7 @@ function docker(x: unknown): x is Status['docker'] {
 
 function status(x: unknown): x is Status {
   return record(x) && typeof x.active === 'boolean' && typeof x.busy === 'boolean'
+    && (x.policies === undefined || validPolicies(x.policies))
     && (x.automation === undefined || validRules(x.automation))
     && (x.version === undefined || (typeof x.version === 'string' && /^\d+\.\d+\.\d+(?:[-+][\w.+-]+)?$/.test(x.version)))
     && Array.isArray(x.members) && x.members.every(identity)

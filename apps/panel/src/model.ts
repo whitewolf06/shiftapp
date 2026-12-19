@@ -1,13 +1,22 @@
 import type { DiagnosticAction, DockerItem, Identity, Member, Page, Project, Status } from './client'
+import type { PolicyAction, Scope } from './policies'
 import type { Settings } from './rules'
 import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, watchEffect } from 'vue'
 import { confirmServer, getProjects, getStatus, signal, windowAction } from './client'
+import { toggleException } from './policies'
 import { match, onlyIdentity, same, updateDraft } from './selection'
 
 export const pages = { automation: 'Автоматика', overview: 'Обзор', projects: 'Проекты', docker: 'Docker', diagnostics: 'Диагностика', servers: 'Забытые серверы' }
 export const page = ref<Page>('overview')
 export const opened = ref<string | null>(null)
 export const current = shallowRef<Status>()
+export const policies = computed(() => current.value?.policies)
+export const hasRules = computed(() => policies.value?.node.enabled || policies.value?.docker.enabled)
+export function except(scope: Scope, value: string, keep: boolean) {
+  const rule = policies.value?.[scope]
+  if (rule?.enabled && !current.value?.active && value)
+    void run({ kind: 'policy', scope, rule: toggleException(rule, value, keep) })
+}
 export const game = computed(() => Boolean(current.value?.active))
 export const dark = computed(() => !current.value?.light)
 export const projects = shallowRef<Project[]>([])
@@ -77,7 +86,7 @@ function read(state: Status) {
     navigate(state.page)
   const membersChanged = !previous || !same(state.members, previous.members)
   current.value = state
-  if (!previous || state.active !== previous.active || membersChanged || !sameRoots(state.watch ?? [], previous.watch ?? []))
+  if (!previous || state.policies?.node.enabled !== previous.policies?.node.enabled || state.active !== previous.active || membersChanged || !sameRoots(state.watch ?? [], previous.watch ?? []))
     reset()
   if (previous && state.active && membersChanged) {
     projectsDirty = true
@@ -119,7 +128,7 @@ export async function refresh() {
 // Do not overwrite a confirmed mode change with an older polling response.
 let version = 0
 
-type Action = 'work' | 'game' | 'choose' | 'theme' | 'resume' | Settings | DiagnosticAction | { kind: 'docker', items: DockerItem[] }
+type Action = 'work' | 'game' | 'choose' | 'theme' | 'resume' | Settings | PolicyAction | DiagnosticAction | { kind: 'docker', items: DockerItem[] }
 
 export async function run(kind: Action) {
   if (busy.value || (kind === 'choose' && (locked.value || missing.value)) || (typeof kind === 'object' && game.value))
@@ -132,7 +141,7 @@ export async function run(kind: Action) {
     const result = await getStatus(typeof kind === 'object' ? kind
       : kind === 'choose' ? { kind, members: draft.value.map(onlyIdentity), watch: roots.value } : { kind })
     read(result)
-    if ((kind === 'choose' || (typeof kind === 'object' && page.value === 'docker')) && !result.error)
+    if ((kind === 'choose' || (typeof kind === 'object' && kind.kind === 'docker')) && !result.error)
       navigate('overview')
   }
   catch (e) {

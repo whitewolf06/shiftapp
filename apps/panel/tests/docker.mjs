@@ -6,7 +6,7 @@ async function checkLiveStats(page, button, input) {
   await expect(summary).toContainText('136,5%')
   await expect(summary).toContainText('183,3%')
   const first = page.locator('main .entry').first()
-  await expect(first).toContainText('storefront-api-1')
+  await expect(first).toContainText('catalog-background')
   await button('Сортировать по ОЗУ').click()
   await expect(first).toContainText('studio-search-1')
   await button('Сортировать по CPU').click()
@@ -19,7 +19,12 @@ async function checkLiveStats(page, button, input) {
   await expect(input).toBeFocused()
   assert.equal(await page.evaluate(() => window.fixture.actions.filter(k => k === 'containers').length), 1)
   await input.blur()
-  await expect(first).toContainText('storefront-worker-1')
+  await expect(first).toContainText('storefront-api-1')
+  await page.evaluate(() => { window.fixture.statsError = 'Docker долго отвечает.' })
+  await expect(page.getByText('~ Предыдущий замер')).toBeVisible()
+  await expect(first).toContainText('~12,2%')
+  await expect(summary).not.toContainText('183,3%')
+  await page.evaluate(() => { window.fixture.statsError = '' })
 
   // Visibility changes invalidate all previous samples, even when IPC runs late.
   const hidden = value => page.evaluate((flag) => {

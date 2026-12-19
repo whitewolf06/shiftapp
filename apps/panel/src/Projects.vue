@@ -4,18 +4,22 @@ import { Check, ChevronRight, Info, LockKeyhole, Search, Terminal, Undo2 } from 
 import { WlButton, WlCheckbox, WlInput, WlSegmented } from 'legato-ui'
 import { computed, nextTick, ref, watch } from 'vue'
 import Empty from './Empty.vue'
+import GameRule from './GameRule.vue'
 import Mark from './Mark.vue'
-import { busy, changed, checked, chosen, draft, dropMissing, game, inventoryError, locked, mark, missing,
-  opened, projects, reset, roots, run, watched } from './model'
+import { busy, changed, checked, chosen, draft, dropMissing, except, game, inventoryError, locked, mark, missing,
+  opened, policies, projects, reset, roots, run, watched } from './model'
 import Refresh from './Refresh.vue'
 import { id, memory, percent, processes, root } from './selection'
 
+const rule = computed(() => policies.value?.node)
+const auto = computed(() => rule.value?.enabled)
+const nodeCount = (p: Project) => p.members.filter(j => j.name.toLowerCase() === 'node.exe').length
 const query = ref('')
 const filter = ref('all')
 const options = [{ value: 'all', label: 'Все проекты' }, { value: 'group', label: 'В группе' }]
 const rows = computed(() => projects.value.filter(p => {
   const q = query.value.toLowerCase().trim()
-  return (filter.value === 'all' || p.members.some(chosen.value) || watched.value.includes(root(p)))
+  return (auto.value || filter.value === 'all' || p.members.some(chosen.value) || watched.value.includes(root(p)))
     && [p.name, p.root, ...p.members.map(j => [j.name, j.pid, ...j.ports].join(' '))].join(' ').toLowerCase().includes(q)
 }))
 const expanded = (p: Project) => opened.value === root(p) || Boolean(query.value.trim())
@@ -35,7 +39,12 @@ watch(opened, async focus => {
 
 <template>
   <div class="manager">
-    <div class="row context">
+    <GameRule scope="node" />
+    <div v-if="auto" class="row context">
+      <Info :size="16" />
+      {{ game ? 'Чтобы изменить исключения, вернись в «Работу».' : 'Отметь проекты, где Node.js должен сохранить обычный приоритет. Выбор сохранится сразу.' }}
+    </div>
+    <div v-else class="row context">
       <LockKeyhole v-if="game" :size="16" /><Info v-else :size="16" />
       {{ game ? roots.length ? 'Следим за новыми сборками и тестами. Менять выбор можно в «Работе».' : 'Чтобы изменить группу, вернись в «Работу».'
         : 'Целые проекты сохраним для следующих запусков. Отдельные процессы действуют только в текущем сеансе.' }}
@@ -47,6 +56,7 @@ watch(opened, async focus => {
         </template>
       </WlInput>
       <WlSegmented
+        v-if="!auto"
         :options="options" aria-label="Показать проекты" :model-value="filter"
         @update:model-value="v => filter = v || 'all'"
       />
@@ -64,7 +74,11 @@ watch(opened, async focus => {
       <section v-for="p in inventoryError ? [] : rows" :key="root(p)" :class="{ expanded: expanded(p) }">
         <div class="grid parent">
           <div class="row identity">
-            <div :title="!p.root ? 'Без проекта можно выбирать только отдельные процессы' : 'Весь проект, включая новые сборки и тесты'">
+            <WlCheckbox
+              v-if="auto" :model-value="rule?.except.includes(root(p))" :disabled="locked || !p.root"
+              :aria-label="`Исключить ${root(p)}`" @update:model-value="v => p.root && except('node', p.root, v)"
+            />
+            <div v-else :title="!p.root ? 'Без проекта можно выбирать только отдельные процессы' : 'Весь проект, включая новые сборки и тесты'">
               <WlCheckbox
                 :model-value="all(p)" :disabled="locked || !p.root || !eligible(p).length"
                 :indeterminate="p.members.some(checked) && !all(p)"
@@ -78,9 +92,10 @@ watch(opened, async focus => {
               <ChevronRight class="arrow" :size="16" />
               <Mark :project="p" />
               <span class="text">
-                <span class="row name"><span>{{ p.name }}</span><small>{{ p.members.filter(checked).length }} из {{ p.members.length }}</small>
-                  <small v-if="all(p)" class="auto" title="Включая новые сборки и тесты">Авто</small></span>
-                <span class="path" :title="p.root ?? ''">{{ p.root ?? 'Выбери процессы по одному' }}</span>
+                <span class="row name"><span>{{ p.name }}</span><small v-if="auto" class="auto">{{ !p.root ? 'Без изменений' : rule?.except.includes(root(p)) ? 'Исключение' : `Node.js · ${nodeCount(p)}` }}</small>
+                  <small v-else>{{ p.members.filter(checked).length }} из {{ p.members.length }}</small>
+                  <small v-if="!auto && all(p)" class="auto" title="Включая новые сборки и тесты">Авто</small></span>
+                <span class="path" :title="p.root ?? ''">{{ p.root ?? (auto ? 'Папка проекта неизвестна' : 'Выбери процессы по одному') }}</span>
               </span>
             </button>
           </div>
@@ -92,7 +107,7 @@ watch(opened, async focus => {
             <div class="row" :title="!j.eligible && !game ? 'Приоритет уже понижен' : j.name">
               <span class="branch" />
               <WlCheckbox
-                :model-value="checked(j)" :disabled="locked || !j.eligible"
+                v-if="!auto" :model-value="checked(j)" :disabled="locked || !j.eligible"
                 :data-testid="`process-${j.pid}`"
                 :aria-label="`Выбрать PID ${j.pid}`" @update:model-value="v => mark(p, v, j)"
               />
@@ -106,21 +121,24 @@ watch(opened, async focus => {
         </template>
       </section>
     </div>
-    <div v-if="!game && missing && !locked" class="row stale" role="status">
+    <div v-if="!auto && !game && missing && !locked" class="row stale" role="status">
       Недоступно для выбора · {{ processes(missing) }}
       <button class="link" @click="dropMissing()">
         Убрать из группы
       </button>
     </div>
     <footer class="row spread">
-      <div class="row total">
+      <div v-if="auto" class="row total">
+        {{ game ? `Снижен приоритет · ${draft.length}` : `Проекты с Node.js · ${projects.filter(p => p.root && nodeCount(p)).length}` }}
+      </div>
+      <div v-else class="row total">
         <span>Проекты · {{ projectCount }} из {{ projects.length }}</span>
         <span class="muted">·</span><span>{{ processes(draft.length) }}</span>
       </div>
       <WlButton v-if="game" variant="primary" :disabled="busy" @click="run('work')">
         Вернуться к работе
       </WlButton>
-      <div v-else class="row">
+      <div v-else-if="!auto" class="row">
         <WlButton v-if="changed" variant="ghost" :disabled="busy" @click="reset()">
           <template #icon>
             <Undo2 :size="16" />
@@ -147,9 +165,9 @@ watch(opened, async focus => {
 .stale { color:var(--amber); margin-top:10px; font-size:13px }
 
 .manager { min-height:100%; display:flex; flex-direction:column }
-.context { font-size:13.5px; color:var(--wl-text-2) }
+.context { margin-top:12px; font-size:13px; color:var(--wl-text-2) }
 .context svg, .auto { flex:none; color:var(--wl-text-accent) }
-.toolbar { margin:21px 0 17px; gap:15px }
+.toolbar { margin:14px 0; gap:15px }
 .toolbar > :first-child { flex:1; max-width:355px }
 .listing { overflow:auto }
 .grid { display:grid; grid-template-columns:minmax(220px,1fr) 64px 68px 60px 87px 88px;

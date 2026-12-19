@@ -5,6 +5,7 @@ import { chromium, expect } from '@playwright/test'
 import { checkDiagnostics } from './diagnostics.mjs'
 import { checkDocker } from './docker.mjs'
 import { installTestClient } from './mock.mjs'
+import { checkPolicies } from './policies.mjs'
 import { checkServers } from './servers.mjs'
 
 async function verifyPanel() {
@@ -129,6 +130,7 @@ async function verifyPanel() {
     await page.getByTestId('apply').click()
     await page.getByTestId('choose').waitFor()
     await checkDocker(page, button, check, capture)
+    await checkPolicies(page, button, capture)
     await checkServers(page, button, capture)
     await page.evaluate(() => { window.fixture.state.keys = null })
     await expect(page.getByRole('alert')).toContainText('ответ ядра')
