@@ -174,9 +174,14 @@ impl App {
             answer.send(Err("Команда устарела. Проверь режим в трее.".into()));
             return;
         }
-        if let Request::History { file, at } = request {
+        if let Request::Recent { session, after } = request {
             self.diagnostics
-                .history(file, at, move |data| answer.send(data));
+                .recent(session, after, move |data| answer.send(data));
+            return;
+        }
+        if let Request::History { file, at, wide } = request {
+            self.diagnostics
+                .history(file, at, wide, move |data| answer.send(data));
             return;
         }
         if matches!(request, Request::Servers) {
@@ -253,6 +258,7 @@ impl App {
                 return;
             }
             Request::Servers
+            | Request::Recent { .. }
             | Request::History { .. }
             | Request::ConfirmServer { .. }
             | Request::Status

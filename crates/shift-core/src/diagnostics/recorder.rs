@@ -72,6 +72,7 @@ struct Capture {
     gpu: Gpu,
     docker: crate::docker::stats::recording::Feed,
     sensors: Sensors,
+    recent: super::history::Recent,
     log: Log,
 }
 
@@ -87,6 +88,7 @@ impl Capture {
             gpu: Gpu::new(),
             docker: crate::docker::stats::recording::Feed::start(),
             sensors: Sensors::new(),
+            recent: super::history::Recent::default(),
             log,
         })
     }
@@ -107,6 +109,7 @@ impl Capture {
             self.context.game,
         )?;
         let usage = self.log.append(&header, &row)?;
+        self.recent.append(&header, row);
         // The live status is also polled outside Diagnostics. Keep the large
         // container list in the recording, not in every panel status.
         sample.docker = None;
@@ -179,6 +182,14 @@ pub(super) fn listen(dir: PathBuf, rx: Receiver<Message>, shared: Shared) {
                     active = None;
                     failed(&dir, &shared, id, e);
                 }
+            }
+            Some(Message::Recent(last, after, respond)) => {
+                respond(
+                    active
+                        .as_ref()
+                        .map(|c| c.recent.read(c.id, last, after))
+                        .ok_or_else(|| "Запись уже остановлена.".to_string()),
+                );
             }
             Some(Message::Flush(done)) => {
                 if let Some(c) = &mut active

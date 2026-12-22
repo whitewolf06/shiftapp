@@ -54,6 +54,11 @@ fn manual_spans_modes_auto_only_on_successful_edges_and_never_restarts_after_sto
         wait(&d, |s| s.samples >= 2);
         let status = d.status();
         assert!(status.latest.is_some() && status.usage.bytes > 0);
+        let (send, rx) = mpsc::channel();
+        d.recent(None, 0, move |value| send.send(value).unwrap());
+        let live = rx.recv_timeout(Duration::from_secs(3)).unwrap().unwrap();
+        assert_eq!(live["session"], 1);
+        assert!(live["rows"].as_array().unwrap().len() >= 2);
         d.stop();
     }
     let dir = folder.0.join("diagnostics");
@@ -110,8 +115,9 @@ fn mark_requires_consent_and_survives_immediate_stop() {
     d.mark().unwrap();
     d.stop();
     let (send, rx) = mpsc::channel();
-    d.history(None, None, move |v| send.send(v).unwrap());
+    d.history(None, None, true, move |v| send.send(v).unwrap());
     let result = rx.recv_timeout(Duration::from_secs(10)).unwrap().unwrap();
     assert_eq!(result["marks"].as_array().unwrap().len(), 1);
+    assert_eq!(result["events"][0]["kind"], "mark");
     assert_eq!(result["file"].as_str().unwrap().len(), 20);
 }

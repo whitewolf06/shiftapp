@@ -63,6 +63,12 @@ pub enum Request {
     History {
         file: Option<String>,
         at: Option<usize>,
+        #[serde(default)]
+        wide: bool,
+    },
+    Recent {
+        session: Option<u64>,
+        after: usize,
     },
     AutoEnable,
     AutoDisable,

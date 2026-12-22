@@ -1,6 +1,7 @@
 //! One writer for diagnostics. Idle means a blocking receive, no timer or GPU handle.
 mod gpu;
 mod history;
+mod incidents;
 mod recorder;
 mod sensors;
 mod storage;
@@ -56,6 +57,11 @@ enum Message {
     Stop(u64),
     Mark,
     Flush(Sender<()>),
+    Recent(
+        Option<u64>,
+        usize,
+        Box<dyn FnOnce(Result<serde_json::Value, String>) + Send>,
+    ),
 }
 
 type Shared = Arc<Mutex<Status>>;
@@ -130,10 +136,20 @@ impl Diagnostics {
         Ok(())
     }
 
+    pub fn recent(
+        &self,
+        session: Option<u64>,
+        after: usize,
+        respond: impl FnOnce(Result<serde_json::Value, String>) + Send + 'static,
+    ) {
+        self.send(Message::Recent(session, after, Box::new(respond)));
+    }
+
     pub fn history(
         &self,
         file: Option<String>,
         at: Option<usize>,
+        wide: bool,
         respond: impl FnOnce(Result<serde_json::Value, String>) + Send + 'static,
     ) {
         let (tx, rx) = mpsc::channel();
@@ -144,7 +160,7 @@ impl Diagnostics {
                 .recv_timeout(std::time::Duration::from_secs(3))
                 .map_err(|_| "Запись занята. Повтори чуть позже.".to_string())
                 .and_then(|_| {
-                    history::read(&dir, file.as_deref(), at)
+                    history::read(&dir, file.as_deref(), at, wide)
                         .map_err(|e| format!("Не удалось прочитать журнал. {e}"))
                 });
             respond(result);
