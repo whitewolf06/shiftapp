@@ -240,6 +240,35 @@ fn deny_unknown_games_duplicates_and_corrupt_journal() {
 }
 
 #[test]
+fn a_manual_edit_during_preparation_is_not_ours_to_restore() {
+    let mut env = Sandbox::new();
+    let a = env.start(false);
+    let mut m = env.manager();
+    let key = m
+        .scan
+        .keys(|_| true)
+        .unwrap()
+        .into_iter()
+        .find(|k| k.0 == env.children[a].id())
+        .unwrap();
+    let h = m.scan.open(key, true).unwrap();
+    let original = h.original(Mode::Low).unwrap().unwrap();
+    m.pending.push(Entry {
+        key,
+        path: h.path.clone(),
+        original,
+    });
+    settings::store(&env.cfg.dir, JOURNAL, &m.pending).unwrap();
+    env.set(a, BELOW_NORMAL_PRIORITY_CLASS);
+    m.apply_prepared(vec![(h, key, "fixture".into(), original)])
+        .unwrap();
+    assert!(m.pending.is_empty());
+    drop(m);
+    assert!(env.manager().recovered());
+    assert_eq!(env.priority(a), BELOW_NORMAL_PRIORITY_CLASS);
+}
+
+#[test]
 fn no_change_if_journal_cannot_be_saved() {
     let mut env = Sandbox::new();
     let a = env.start(false);

@@ -42,6 +42,11 @@ pub struct Handle {
     pub path: PathBuf,
     process: Owned<HANDLE>,
 }
+
+pub enum ApplyError {
+    Unchanged(&'static str),
+    Unconfirmed,
+}
 fn power(handle: &Owned<HANDLE>) -> Option<PROCESS_POWER_THROTTLING_STATE> {
     let mut state = PROCESS_POWER_THROTTLING_STATE {
         Version: PROCESS_POWER_THROTTLING_CURRENT_VERSION,
@@ -179,13 +184,14 @@ impl Handle {
         Ok(())
     }
 
-    pub fn apply(&self, original: Original) -> Result<(), &'static str> {
-        if self.original(original.mode())? != Some(original) {
-            return Err("Настройка уже изменилась");
+    pub fn apply(&self, original: Original) -> Result<(), ApplyError> {
+        use ApplyError::*;
+        if self.original(original.mode()).map_err(Unchanged)? != Some(original) {
+            return Err(Unchanged("Настройка уже изменилась"));
         }
-        self.set(original, false)?;
+        self.set(original, false).map_err(Unchanged)?;
         if self.applied(original.mode()) != Some(true) {
-            return Err("Не удалось подтвердить изменение");
+            return Err(Unconfirmed);
         }
         Ok(())
     }

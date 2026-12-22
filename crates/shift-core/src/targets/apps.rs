@@ -2,7 +2,7 @@
 mod process;
 use super::{identity, metrics};
 use crate::diagnostics::Snapshot;
-pub(crate) use process::{Handle, Original, eco_active};
+pub(crate) use process::{ApplyError, Handle, Original, eco_active};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{BTreeMap, BTreeSet},

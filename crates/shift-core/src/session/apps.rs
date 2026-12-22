@@ -216,6 +216,14 @@ impl Manager {
         }
         self.confirmed.retain(|key| current.contains(key));
         self.seen = current;
+        self.apply_prepared(edits)?;
+        Ok(true)
+    }
+
+    fn apply_prepared(
+        &mut self,
+        edits: Vec<(apps::Handle, Key, String, apps::Original)>,
+    ) -> Result<(), String> {
         for (h, key, target, original) in edits {
             match h.apply(original) {
                 Ok(()) => {
@@ -228,9 +236,22 @@ impl Manager {
                         }),
                     );
                 }
-                Err(e) => self.report.add(target, Err(e)),
+                Err(apps::ApplyError::Unconfirmed) => {
+                    self.report
+                        .add(target, Err("Не удалось подтвердить изменение"));
+                }
+                Err(apps::ApplyError::Unchanged(e)) => {
+                    // A manual edit between preparation and the write is not ours to undo.
+                    self.pending.retain(|entry| entry.key != key);
+                    self.dirty = true;
+                    self.report.add(target, Err(e));
+                }
             }
         }
-        Ok(true)
+        if self.dirty {
+            settings::store(&self.dir, JOURNAL, &self.pending)?;
+            self.dirty = false;
+        }
+        Ok(())
     }
 }
