@@ -1,3 +1,4 @@
+import type { AgentSettings } from './agents'
 import type { DiagnosticAction, DockerItem, Identity, Member, Page, Project, Status } from './client'
 import type { PolicyAction, Scope } from './policies'
 import type { Settings } from './rules'
@@ -6,7 +7,7 @@ import { confirmServer, getProjects, getStatus, signal, windowAction } from './c
 import { toggleException } from './policies'
 import { match, onlyIdentity, same, updateDraft } from './selection'
 
-export const pages = { automation: 'Автоматика', overview: 'Обзор', projects: 'Проекты', docker: 'Docker', diagnostics: 'Диагностика', servers: 'Забытые серверы' }
+export const pages = { agents: 'ИИ-агенты', automation: 'Автоматика', overview: 'Обзор', projects: 'Проекты', docker: 'Docker', diagnostics: 'Диагностика', servers: 'Забытые серверы' }
 export const page = ref<Page>('overview')
 export const opened = ref<string | null>(null)
 export const current = shallowRef<Status>()
@@ -128,10 +129,10 @@ export async function refresh() {
 // Do not overwrite a confirmed mode change with an older polling response.
 let version = 0
 
-type Action = 'work' | 'game' | 'choose' | 'theme' | 'resume' | Settings | PolicyAction | DiagnosticAction | { kind: 'docker', items: DockerItem[] }
+type Action = 'work' | 'game' | 'choose' | 'theme' | 'resume' | Settings | PolicyAction | DiagnosticAction | { kind: 'docker', items: DockerItem[] } | { kind: 'agents', settings: AgentSettings }
 
 export async function run(kind: Action) {
-  if (busy.value || (kind === 'choose' && (locked.value || missing.value)) || (typeof kind === 'object' && game.value))
+  if (busy.value || (kind === 'choose' && (locked.value || missing.value)) || (typeof kind === 'object' && game.value && kind.kind !== 'agents'))
     return
   pending.value = true
   switching.value = kind === 'game' || kind === 'work'

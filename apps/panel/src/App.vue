@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Activity, BriefcaseBusiness, Clock3, Container, Copy, Folders, Gamepad2, Keyboard, LayoutDashboard, Minus, Moon,
+import { Activity, Bot, BriefcaseBusiness, Clock3, Container, Copy, Folders, Gamepad2, Keyboard, LayoutDashboard, Minus, Moon,
   PanelBottomOpen, Square, SquarePen, Sun, X, Zap } from '@lucide/vue'
 import { WlDialog } from 'legato-ui'
 import { defineAsyncComponent, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
@@ -15,10 +15,12 @@ const Docker = defineAsyncComponent(() => import('./Docker.vue'))
 const Projects = defineAsyncComponent(() => import('./Projects.vue'))
 const Servers = defineAsyncComponent(() => import('./Servers.vue'))
 const Automation = defineAsyncComponent(() => import('./Automation.vue'))
+const Agents = defineAsyncComponent(() => import('./Agents.vue'))
 const items = [
   { key: 'overview', icon: LayoutDashboard },
   { key: 'projects', icon: Folders },
   { key: 'docker', icon: Container },
+  { key: 'agents', icon: Bot },
   { key: 'diagnostics', icon: Activity },
   { key: 'servers', icon: Clock3 },
   { key: 'automation', icon: Zap },
@@ -144,6 +146,7 @@ onUnmounted(() => {
         <Docker v-else-if="page === 'docker'" />
         <Servers v-else-if="page === 'servers'" :key="current?.navigation" />
         <Automation v-else-if="page === 'automation'" />
+        <Agents v-else-if="page === 'agents'" />
         <Diagnostics v-else />
       </main>
     </div>
@@ -206,5 +209,11 @@ kbd { padding:4px 8px; background:var(--wl-bg-soft); border-radius:6px; font:500
   aside :deep(.brand span) { display:none }
   main { padding:0 14px 16px }
   header { padding:0 12px 0 14px; height:62px }
+}
+@media (max-height:620px) {
+  aside .brand { height:62px }
+  .nav { height:38px; margin:1px 0 }
+  .tools { padding-top:8px }
+  .state { height:40px; margin-top:4px }
 }
 </style>

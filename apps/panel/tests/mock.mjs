@@ -29,6 +29,7 @@ export function installTestClient(version) {
   }
   const state = {
     version,
+    agents: { enabled: false, log: 'off', log_error: false, rows: [], executable: 'C:\\Tools\\ShiftApp\\shift-mcp.exe' },
     diagnostics,
     mark_key: true,
     automation: { enabled: false, startup: false, owned: false, held: false, isolated: true, paths: [], warning: null },
@@ -190,6 +191,8 @@ export function installTestClient(version) {
           return 'C:\\Games\\Racer.exe'
         if (kind === 'configure')
           Object.assign(state.automation, request.rules)
+        if (kind === 'agents')
+          Object.assign(state.agents, request.settings)
         if (kind === 'status') {
           state.cpu = 25 + Math.round(16 * Math.sin(actions.length) + 10 * Math.cos(actions.length / 3))
           state.ram = 51 + Math.round(2 * Math.cos(actions.length / 5))

@@ -9,7 +9,7 @@ import Wave from './Wave.vue'
 
 const period = ref('5')
 const periods = ['1', '5', '15'].map(value => ({ label: `${value} мин`, value }))
-const target = computed(() => Boolean(hasRules.value || selected.value.length || watched.value.length || current.value?.docker?.items.length))
+const target = computed(() => Boolean(current.value?.agents?.enabled || hasRules.value || selected.value.length || watched.value.length || current.value?.docker?.items.length))
 const gpu = computed(() => current.value?.diagnostics?.latest?.gpu_pct)
 const summary = computed(() => {
   const state = current.value
@@ -28,6 +28,8 @@ const summary = computed(() => {
     parts.push('Docker на паузу')
   else if (docker)
     parts.push(`Docker · ${docker}`)
+  if (!parts.length && state.agents?.enabled)
+    return game.value ? 'Агенты откладывают тяжёлые задачи' : 'Отложить тяжёлые задачи агентов'
   if (!parts.length)
     return game.value ? 'Сейчас нет ограниченных процессов' : 'Настрой фоновые задачи'
   if (game.value && !state.error && !state.report?.some(row => !row.ok)) {

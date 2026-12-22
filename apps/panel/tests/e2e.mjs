@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { mkdirSync, readFileSync } from 'node:fs'
 import process from 'node:process'
 import { chromium, expect } from '@playwright/test'
+import { checkAgents, checkAgentsOnly } from './agents.mjs'
 import { checkDiagnostics } from './diagnostics.mjs'
 import { checkDocker } from './docker.mjs'
 import { installTestClient } from './mock.mjs'
@@ -126,17 +127,23 @@ async function verifyPanel() {
     await expect(page.getByText('Racer.exe', { exact: true })).toBeVisible()
     await expect(page.getByRole('switch', { name: /при входе в Windows/ })).toBeDisabled()
     await capture('automation')
+    await checkAgents(page, capture)
     await checkDiagnostics(page, button, capture)
     await button('Светлая тема').click()
     await button('Тёмная тема').waitFor()
     await page.setViewportSize({ width: 820, height: 540 })
     await capture('light-narrow')
     await expect(page.locator('.metric').last()).toBeInViewport({ ratio: 1 })
+    await page.getByTestId('agents').click()
+    await expect(page.getByText('Подключение по MCP')).toBeVisible()
+    await capture('agents-narrow')
+    await expect(page.locator('aside .state')).toBeInViewport({ ratio: 1 })
     await page.getByTestId('projects').click()
     await capture('projects-narrow')
     await button('Сбросить').click()
     await page.getByTestId('apply').click()
     await page.getByTestId('choose').waitFor()
+    await checkAgentsOnly(page)
     await checkDocker(page, button, check, capture)
     await checkPolicies(page, button, capture)
     await checkServers(page, button, capture)

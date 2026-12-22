@@ -26,9 +26,9 @@
 | Код и типы панели | `pnpm lint`, `pnpm typecheck` | `apps/panel` | После `pnpm install --frozen-lockfile` |
 | Компоненты и сценарии панели | `pnpm test:unit`, `pnpm build`, `pnpm test:e2e` | `apps/panel` | Vitest и Chromium для Playwright |
 | Проверка оболочки панели | `cargo fmt --all -- --check`, `cargo clippy --release --locked -- -D warnings` | `apps/panel/src-tauri` | После сборки фронтенда |
-| Обе программы и архив для Windows | `./scripts/build.ps1` | Корень | PowerShell 7, Rust MSVC и pnpm |
+| Ядро, панель, MCP и архив для Windows | `./scripts/build.ps1` | Корень | PowerShell 7, Rust MSVC и pnpm |
 
-[Скрипт сборки](../scripts/build.ps1) кладёт обе программы в `target/release` и готовит архив в `target/portable`. Для сборки из локального кэша передай `-Offline`. Если предыдущая dev-версия работает из `target/release`, флаг `-SideBySide` соберёт ядро в `target/side-by-side` и упакует новую версию отдельно. Для `-PackageOnly` укажи тот же флаг. Флаг `-PackageOnly` упаковывает уже собранные файлы без пересборки. В оболочке Tauri отдельный Cargo workspace, чтобы тесты ядра не требовали сборки WebView2.
+[Скрипт сборки](../scripts/build.ps1) кладёт три программы в `target/release` и готовит архив в `target/portable`. Для сборки из локального кэша передай `-Offline`. Если предыдущая dev-версия работает из `target/release`, флаг `-SideBySide` соберёт ядро и MCP в `target/side-by-side` и упакует новую версию отдельно. Для `-PackageOnly` укажи тот же флаг. Флаг `-PackageOnly` упаковывает уже собранные файлы без пересборки. В оболочке Tauri отдельный Cargo workspace, чтобы тесты ядра не требовали сборки WebView2.
 
 Тест `wait_for_parent` помечен `ignored`. Его запускают другие тесты как отдельный процесс для проверки приоритета. Для [панели](../apps/panel/src/App.vue) нужны Node.js, pnpm и WebView2. Браузерные тесты используют отдельный клиент с примерами данных. Снимки хранятся в `target/panel` и не содержат данных с рабочего компьютера.
 
@@ -47,7 +47,9 @@
 
 Перед сдачей проверить [размер и ответственность](coding-standards.md#размер-и-ответственность). После разделения кода повторить проверки затронутого поведения.
 
-## Границы тестовых модулей
+## Границы модулей
+
+В `apps/panel/src/client.ts` (300 → 305) оставили тип запроса и проверку поля в общем ответе ядра. Типы и проверка заявок живут в [agents.ts](../apps/panel/src/agents.ts). Следующим отдельно можно вынести разбор диагностики.
 
 В `docker/tests.rs` (298 → 301) и `profile/group_tests.rs` (294 → 302) проверки отчёта и отказа записи используют ту же тестовую группу, что и сценарий переключения. Оставляем их рядом, чтобы повторно не поднимать окружение. В 0.15.0 [тестовый клиент](../scripts/lib/panel_fixture.rs) вынесен из [smoke-panel](../scripts/smoke-panel.ps1) (306 → 162 строки). Он сверяет начальные и последующие замеры с номером сеанса и ищет метку в сохранённых событиях.
 
