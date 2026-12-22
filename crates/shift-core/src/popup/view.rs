@@ -36,11 +36,25 @@ impl View {
         self.active = state.active;
         self.busy = busy;
         self.automatic = state.policies.any() || state.agents.enabled();
-        self.count = state.members.len().max(state.roots.len()) + state.docker.items.len();
+        self.count = state.members.len().max(state.roots.len())
+            + state.docker.items.len()
+            + state.apps.rules.len();
         self.status = if busy {
             "Применяем изменения…".into()
         } else if let Some(message) = state.error.as_deref() {
             message.lines().next().unwrap_or("Ошибка").to_owned()
+        } else if !state.apps.rules.is_empty() && state.active {
+            format!(
+                "Процессы · {}   Docker · {}",
+                state.pending_count + state.apps.low.len() + state.apps.eco.len(),
+                state.docker.pending
+            )
+        } else if !state.apps.rules.is_empty()
+            && !state.policies.any()
+            && state.members.is_empty()
+            && state.docker.items.is_empty()
+        {
+            format!("Правил приложений · {}", state.apps.rules.len())
         } else if state.agents.enabled() && self.count == 0 && !state.policies.any() {
             if state.active {
                 "Тяжёлые задачи отложены".into()

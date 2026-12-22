@@ -1,4 +1,5 @@
 mod activation;
+mod apps;
 mod automation;
 mod policies;
 mod selection;
@@ -17,6 +18,7 @@ use std::{collections::BTreeSet, path::PathBuf};
 
 #[derive(Debug)]
 pub enum Action {
+    Applications(Vec<crate::targets::apps::Rule>),
     Agents(shift_core::agents::Settings),
     Configure(Rules),
     Policy(Scope, Rule),
@@ -35,6 +37,7 @@ pub enum Action {
 
 #[derive(Default)]
 pub struct State {
+    pub apps: apps::Status,
     pub agents: crate::agent_hub::Dashboard,
     pub automation: automation::Status,
     pub docker: docker::Status,
@@ -55,6 +58,7 @@ pub struct State {
 }
 
 pub struct Session {
+    apps: apps::Manager,
     game_since: Option<String>,
     agents: crate::agent_hub::Hub,
     auto: automation::Auto,
@@ -74,6 +78,7 @@ pub struct Session {
 impl Session {
     pub fn open(config: &Config) -> (Self, State) {
         let mut session = Self {
+            apps: apps::Manager::new(&config.dir, config.test),
             game_since: None,
             agents: Default::default(),
             auto: automation::Auto::open(&config.dir, config.test),
@@ -90,6 +95,7 @@ impl Session {
             monitor: None,
         };
         let recovered = join(session.engine.recover(), session.docker.work());
+        let recovered = join(recovered, session.apps.work());
         let recovered = join(recovered, session.finish_recovery());
         let result = recovered.and_then(|()| {
             if let Some(pid) = config.pid {
@@ -127,6 +133,7 @@ impl Session {
             }
             [] if docker.pending > 0 => format!("Docker · к восстановлению {}", docker.pending),
             [] if !docker.items.is_empty() => format!("Docker · выбрано {}", docker.items.len()),
+            [] if self.apps.enabled() => "Правила фоновых приложений".into(),
             [] if self.agents.view.enabled() => "Согласование задач ИИ-агентов".into(),
             [] => "Выбери проект или контейнер".into(),
             [(pid, _)] if self.sample.is_some() => format!("Тестовый процесс · PID {pid}"),
@@ -138,6 +145,7 @@ impl Session {
             ),
         };
         State {
+            apps: self.apps.status(),
             agents: self.agents.view.clone(),
             automation: self.auto.status.clone(),
             policies: self.policies.clone(),
@@ -148,6 +156,7 @@ impl Session {
                 .rows()
                 .iter()
                 .chain(self.docker.report.rows())
+                .chain(self.apps.report.rows())
                 .cloned()
                 .collect(),
             target: self.engine.target(),
@@ -185,6 +194,7 @@ impl Session {
         if matches!(action, Work | Toggle | Exit) || (matches!(action, Game) && !self.active()) {
             self.engine.report.clear();
             self.docker.report.clear();
+            self.apps.report.clear();
         }
         let mut completed = None;
         if matches!(action, Game | Toggle | Exit) {
@@ -198,7 +208,8 @@ impl Session {
                 Err("Для изменения подключения вернись в «Работу».".into())
             }
             Agents(cfg) => self.configure_agents(cfg),
-            Policy(..) | Configure(_) | Resume | Choose(_) | Docker(_) | Clear | Demo
+            Applications(_) | Policy(..) | Configure(_) | Resume | Choose(_) | Docker(_)
+            | Clear | Demo
                 if self.active() || self.recovering =>
             {
                 Err("Сначала верни режим «Работа».".into())
@@ -210,7 +221,11 @@ impl Session {
             Docker(_) if self.policies.docker.enabled => {
                 Err("Сначала отключи общую паузу Docker.".into())
             }
-            Configure(rules) => self.auto.configure(&self.dir, rules),
+            Applications(rules) => self.apps.configure(rules, self.auto.paths()),
+            Configure(rules) => self
+                .apps
+                .check_games(&rules.paths)
+                .and_then(|()| self.auto.configure(&self.dir, rules)),
             Resume => {
                 self.auto.resume();
                 Ok(())
@@ -250,6 +265,7 @@ impl Session {
 
     fn active(&self) -> bool {
         self.agents.game
+            || self.apps.active()
             || self.engine.active()
             || self.docker.active()
             || self.monitor.is_some()
@@ -259,6 +275,9 @@ impl Session {
     pub fn observe(&mut self) -> Option<State> {
         if let Some(state) = self.detect() {
             return Some(state);
+        }
+        if let Some(result) = self.apps.poll() {
+            return Some(self.snapshot(result, false));
         }
         let changes = self.monitor.as_mut()?.next()?;
         let result = changes.and_then(|c| self.engine.follow(&c.started, &c.ended));

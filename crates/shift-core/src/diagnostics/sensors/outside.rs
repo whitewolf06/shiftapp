@@ -13,6 +13,7 @@ use std::{
 #[derive(Default)]
 pub(crate) struct Rules {
     applied: BTreeSet<Identity>,
+    eco: BTreeSet<Identity>,
     selected: BTreeSet<Identity>,
     roots: BTreeSet<PathBuf>,
     node: Rule,
@@ -21,7 +22,8 @@ pub(crate) struct Rules {
 impl From<&State> for Rules {
     fn from(s: &State) -> Self {
         Self {
-            applied: s.applied.iter().copied().collect(),
+            applied: s.applied.iter().chain(&s.apps.low).copied().collect(),
+            eco: s.apps.eco.iter().copied().collect(),
             selected: s.members.iter().copied().collect(),
             roots: s.roots.clone(),
             node: s.policies.node.clone(),
@@ -100,9 +102,12 @@ pub(super) fn report(
         let name = safe_name(p.name).unwrap_or_else(|| "PID".into());
         let mut title = "";
         let mut build = false;
-        let reason = if rules.applied.contains(&p.key) {
-            match targets::lowered(p.key, &name) {
+        let eco = rules.eco.contains(&p.key);
+        let reason = if rules.applied.contains(&p.key) || eco {
+            match targets::lowered(p.key, &name, eco) {
                 Some(true) => continue,
+                Some(false) if eco => "eco_changed",
+                Some(false) if targets::apps::supported(&name) => "app_changed",
                 Some(false) => "changed",
                 None => "unknown",
             }
@@ -118,7 +123,11 @@ pub(super) fn report(
                 title = &project.title;
                 build = project.build;
             }
-            rules.reason(p.key, &name, info)
+            if info.is_none() && targets::apps::supported(&name) {
+                "desktop"
+            } else {
+                rules.reason(p.key, &name, info)
+            }
         };
         let cpu = percent(used, Some(total))?;
         lines.push(format!(

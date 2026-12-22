@@ -59,6 +59,9 @@ pub(super) struct Auto {
     misses: u8,
 }
 impl Auto {
+    pub(super) fn paths(&self) -> &[PathBuf] {
+        &self.status.rules.paths
+    }
     pub fn open(dir: &Path, isolated: bool) -> Self {
         let mut a = Self::default();
         a.status.isolated = isolated;
@@ -122,6 +125,13 @@ impl Auto {
 
 impl Session {
     pub fn poll_after(&self) -> Option<Duration> {
+        let standard = self.standard_delay();
+        match (standard, self.apps.delay()) {
+            (Some(a), Some(b)) => Some(a.min(b)),
+            (a, b) => a.or(b),
+        }
+    }
+    fn standard_delay(&self) -> Option<Duration> {
         if self.monitor.is_some() {
             return Some(Duration::from_millis(160));
         }

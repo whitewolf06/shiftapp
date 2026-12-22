@@ -16,9 +16,15 @@ impl App {
                 }
                 return Ok(());
             }
-            menu::DASHBOARD | menu::PROJECTS | menu::DIAGNOSTICS | menu::DOCKER | menu::REVIEW => {
+            menu::DASHBOARD
+            | menu::PROJECTS
+            | menu::DIAGNOSTICS
+            | menu::DOCKER
+            | menu::REVIEW
+            | menu::APPS => {
                 let page = match id {
                     menu::PROJECTS => "projects",
+                    menu::APPS => "apps",
                     menu::DIAGNOSTICS => "diagnostics",
                     menu::DOCKER => "docker",
                     menu::REVIEW => "servers",
@@ -86,6 +92,14 @@ impl App {
                         || self.state.policies.docker.enabled) =>
             {
                 menu::DOCKER
+            }
+            Item::Group
+                if !self.state.apps.rules.is_empty()
+                    && self.state.target.is_none()
+                    && self.state.roots.is_empty()
+                    && !self.state.policies.node.enabled =>
+            {
+                menu::APPS
             }
             Item::Group => menu::PROJECTS,
             Item::More => menu::open(

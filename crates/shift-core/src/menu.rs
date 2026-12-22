@@ -28,6 +28,7 @@ pub const RECORD: usize = 113;
 pub const STOP_RECORD: usize = 114;
 pub const DOCKER: usize = 115;
 pub const RESUME: usize = 116;
+pub const APPS: usize = 117;
 struct Popup(HMENU);
 impl Popup {
     fn new() -> Result<Self, String> {
@@ -114,7 +115,7 @@ fn build(
             0,
             &format!(
                 "К восстановлению · {}",
-                state.pending_count + state.docker.pending
+                state.pending_count + state.docker.pending + state.apps.pending
             ),
             MF_GRAYED,
         )?;

@@ -1,4 +1,5 @@
 //! Read a single development-process snapshot when requested, outside the message loop.
+pub(crate) mod apps;
 mod cwd;
 mod diagnostic;
 pub(crate) use diagnostic::{DiagnosticProject, diagnostic_project, lowered};

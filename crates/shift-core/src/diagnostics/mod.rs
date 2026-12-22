@@ -49,7 +49,13 @@ impl From<&State> for Context {
     fn from(s: &State) -> Self {
         Self {
             game: s.active,
-            members: s.members.clone(),
+            members: s
+                .members
+                .iter()
+                .chain(&s.apps.low)
+                .chain(&s.apps.eco)
+                .copied()
+                .collect(),
             rules: s.active.then(|| Arc::new(sensors::Rules::from(s))),
         }
     }

@@ -2,6 +2,17 @@ use super::{Monitor, Session, join};
 
 impl Session {
     pub(super) fn game(&mut self) -> Result<(), String> {
+        if self.active() {
+            return Ok(());
+        }
+        self.enter()?;
+        if let Err(error) = self.apps.start() {
+            return join(Err(error), self.work());
+        }
+        Ok(())
+    }
+
+    fn enter(&mut self) -> Result<(), String> {
         if !self.active() {
             // SAFETY: Windows returns the UTC value by copy. Docker StartedAt is UTC.
             let t = unsafe { windows::Win32::System::SystemInformation::GetSystemTime() };
@@ -11,13 +22,13 @@ impl Session {
             ));
         }
         if self.roots.is_empty() && !self.policies.node.enabled {
-            if self.agents.view.enabled()
+            if (self.agents.view.enabled() || self.apps.enabled())
                 && self.engine.target().is_none()
                 && !self.docker.selected()
                 && !self.policies.docker.enabled
             {
                 self.engine.require_work()?;
-                self.agents.game = true;
+                self.agents.game = self.agents.view.enabled();
                 return Ok(());
             }
             return self.apply_selection();
@@ -79,6 +90,6 @@ impl Session {
         } else {
             self.engine.work()
         };
-        join(windows, self.docker.work())
+        join(join(windows, self.apps.work()), self.docker.work())
     }
 }

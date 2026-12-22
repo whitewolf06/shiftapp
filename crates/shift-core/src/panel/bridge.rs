@@ -27,6 +27,10 @@ pub struct Member {
 pub enum Request {
     Status,
     Outside,
+    AppList,
+    Applications {
+        rules: Vec<crate::targets::apps::Rule>,
+    },
     Agents {
         settings: shift_core::agents::Settings,
     },
@@ -222,7 +226,7 @@ impl crate::App {
             "completed":s.completed,"pending_count":s.pending_count,"title":s.title,"error":s.error,
             "light":self.popup.as_ref().is_some_and(Popup::light),"keys":&self.tray.keys[..3], "mark_key":self.tray.keys[3],
             "cpu":cpu,"ram":ram,"total_ram":conn.meters.total_ram(),
-            "diagnostics":self.diagnostics.status(),"agents":s.agents.snapshot(),
+            "diagnostics":self.diagnostics.status(),"agents":s.agents.snapshot(),"apps":s.apps,
             "policies":s.policies,"docker":s.docker,"report":s.report,"automation":s.automation,
             "page":conn.page,"navigation":conn.navigation
         })

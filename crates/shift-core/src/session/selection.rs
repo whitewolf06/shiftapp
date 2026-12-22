@@ -4,7 +4,11 @@ use std::process::{Command, Stdio};
 
 impl Session {
     pub(super) fn finish_recovery(&mut self) -> Result<(), String> {
-        if self.recovering && self.docker.recovered() && self.engine.require_work().is_ok() {
+        if self.recovering
+            && self.apps.recovered()
+            && self.docker.recovered()
+            && self.engine.require_work().is_ok()
+        {
             self.engine.clear_selection()?;
             self.recovering = false;
             if self.load_settings {
@@ -12,7 +16,8 @@ impl Session {
                 let windows = self.load_roots();
                 let containers = settings::read_containers(&self.dir)
                     .and_then(|items| self.docker.choose(items));
-                return join(join(windows, containers), self.load_policies());
+                let apps = self.apps.load(self.auto.paths());
+                return join(join(windows, containers), join(self.load_policies(), apps));
             }
         }
         Ok(())

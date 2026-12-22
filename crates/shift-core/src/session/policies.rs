@@ -73,6 +73,7 @@ impl Policies {
 impl State {
     pub fn has_targets(&self) -> bool {
         self.agents.enabled()
+            || !self.apps.rules.is_empty()
             || self.policies.any()
             || self.target.is_some()
             || !self.roots.is_empty()

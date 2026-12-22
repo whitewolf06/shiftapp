@@ -25,8 +25,11 @@ fn current(pid: u32, creation: u64, name: &str) -> Option<Owned<HANDLE>> {
     (metrics::Sample::read(&handle)?.creation == creation).then_some(handle)
 }
 
-pub(crate) fn lowered((pid, creation): (u32, u64), name: &str) -> Option<bool> {
+pub(crate) fn lowered((pid, creation): (u32, u64), name: &str, eco: bool) -> Option<bool> {
     let handle = current(pid, creation, name)?;
+    if eco {
+        return super::apps::eco_active(&handle);
+    }
     metrics::eligible(&handle).map(|eligible| !eligible)
 }
 

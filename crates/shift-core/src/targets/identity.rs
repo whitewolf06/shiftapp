@@ -83,7 +83,16 @@ pub(super) fn verified(
     let access = PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_SYNCHRONIZE;
     // SAFETY: only a successful non-inheritable open creates an owned handle.
     let process = unsafe { Owned::new(OpenProcess(access, false, pid).ok()?) };
-    if !alive(&process) || identity(*process).ok()? != *owner {
+    let length = inspect(&process, owner, path)?;
+    let file = path.get(..length)?.rsplit(|&c| c == b'\\' as u16).next()?;
+    String::from_utf16(file)
+        .ok()?
+        .eq_ignore_ascii_case(name)
+        .then_some(process)
+}
+
+pub(super) fn inspect(process: &Owned<HANDLE>, owner: &Owner, path: &mut [u16]) -> Option<usize> {
+    if !alive(process) || identity(**process).ok()? != *owner {
         return None;
     }
     // A PID from a ToolHelp snapshot might have been reused by an unrelated image.
@@ -91,22 +100,14 @@ pub(super) fn verified(
     // SAFETY: length is the writable capacity in UTF-16 code units, not bytes.
     unsafe {
         QueryFullProcessImageNameW(
-            *process,
+            **process,
             PROCESS_NAME_WIN32,
             PWSTR(path.as_mut_ptr()),
             &mut length,
         )
         .ok()?;
     }
-    let file = path
-        .get(..length as usize)?
-        .rsplit(|&c| c == b'\\' as u16)
-        .next()?;
-    if !String::from_utf16(file).ok()?.eq_ignore_ascii_case(name) {
-        return None;
-    }
-
-    Some(process)
+    Some(length as usize)
 }
 
 #[cfg(test)]

@@ -174,6 +174,13 @@ impl App {
             answer.send(Err("Команда устарела. Проверь режим в трее.".into()));
             return;
         }
+        if matches!(request, Request::AppList) {
+            let scope = crate::targets::apps::Scope::new(&self.config.dir, self.config.test);
+            std::thread::spawn(move || {
+                answer.send(scope.catalog().map(|rows| serde_json::json!(rows)))
+            });
+            return;
+        }
         if matches!(request, Request::Outside) {
             if !self.state.active || self.pending > 0 || self.diagnostics.status().recording {
                 answer.send(Err("Режим изменился. Проверь состояние записи.".into()));
@@ -229,6 +236,7 @@ impl App {
         }
         let action = match request {
             Request::Agents { settings } => Action::Agents(settings),
+            Request::Applications { rules } => Action::Applications(rules),
             Request::Policy { scope, rule } => Action::Policy(scope, rule),
             Request::Configure { rules } => Action::Configure(rules),
             Request::Startup { on } => Action::Startup(on),
@@ -270,6 +278,7 @@ impl App {
             }
             Request::Servers
             | Request::Outside
+            | Request::AppList
             | Request::Recent { .. }
             | Request::History { .. }
             | Request::ConfirmServer { .. }
