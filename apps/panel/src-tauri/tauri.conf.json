@@ -1,6 +1,6 @@
 {
   "productName": "ShiftApp",
-  "version": "0.17.0",
+  "version": "0.18.0",
   "identifier": "app.whitewolf.shiftapp",
   "build": {
     "frontendDist": "../dist",

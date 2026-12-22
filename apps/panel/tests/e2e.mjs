@@ -3,6 +3,7 @@ import { mkdirSync, readFileSync } from 'node:fs'
 import process from 'node:process'
 import { chromium, expect } from '@playwright/test'
 import { checkAgents, checkAgentsOnly } from './agents.mjs'
+import { checkApplications } from './applications.mjs'
 import { checkDiagnostics } from './diagnostics.mjs'
 import { checkDocker } from './docker.mjs'
 import { installTestClient } from './mock.mjs'
@@ -155,6 +156,7 @@ async function verifyPanel() {
     await page.getByTestId('apply').click()
     await page.getByTestId('choose').waitFor()
     await checkAgentsOnly(page)
+    await checkApplications(page, button, capture)
     await checkDocker(page, button, check, capture)
     await checkPolicies(page, button, capture)
     await checkServers(page, button, capture)

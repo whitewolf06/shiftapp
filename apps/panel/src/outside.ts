@@ -6,6 +6,9 @@ import { timestamp } from './history'
 const windows = {
   failed: 'Выбран, но снижение приоритета не подтверждено',
   app: 'Проект не определён',
+  desktop: 'Фоновое приложение',
+  app_changed: 'Приоритет изменился',
+  eco_changed: 'EcoQoS больше не действует',
   non_node: 'Правило действует только на Node.js',
   node_except: 'Исключение из правила Node.js',
   missed: 'Правило пока не подхватило процесс',
@@ -36,7 +39,7 @@ export interface Consumer {
   ram: number | null
   reason: string
   build: boolean
-  source: 'docker' | 'projects' | null
+  source: 'docker' | 'projects' | 'apps' | null
 }
 
 function parse(raw: string, container: boolean): Consumer | undefined {
@@ -53,7 +56,7 @@ function parse(raw: string, container: boolean): Consumer | undefined {
   const info = ['app', 'system', 'wsl', 'foreground', 'unknown', 'docker_unknown'].includes(key)
   return {
     id, name, project, cpu: Number(cpu), ram: mib(ram), reason, build: build === '1',
-    source: info ? null : container ? 'docker' : 'projects',
+    source: info ? null : container ? 'docker' : ['desktop', 'app_changed', 'eco_changed'].includes(key) ? 'apps' : 'projects',
   }
 }
 

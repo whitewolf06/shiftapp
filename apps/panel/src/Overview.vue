@@ -10,7 +10,7 @@ import Wave from './Wave.vue'
 
 const period = ref('5')
 const periods = ['1', '5', '15'].map(value => ({ label: `${value} мин`, value }))
-const target = computed(() => Boolean(current.value?.agents?.enabled || hasRules.value || selected.value.length || watched.value.length || current.value?.docker?.items.length))
+const target = computed(() => Boolean(current.value?.apps?.rules.length || current.value?.agents?.enabled || hasRules.value || selected.value.length || watched.value.length || current.value?.docker?.items.length))
 const gpu = computed(() => current.value?.diagnostics?.latest?.gpu_pct)
 const summary = computed(() => {
   const state = current.value
@@ -29,6 +29,11 @@ const summary = computed(() => {
     parts.push('Docker на паузу')
   else if (docker)
     parts.push(`Docker · ${docker}`)
+  if (state.apps?.rules.length) {
+    const applied = Object.values(state.apps.applied).reduce((sum, value) => sum + value, 0)
+    parts.push(game.value ? applied ? `Фоновых процессов · ${applied}` : 'Следим за приложениями' : `Правил приложений · ${state.apps.rules.length}`)
+    return parts.join(' · ')
+  }
   if (!parts.length && state.agents?.enabled)
     return game.value ? 'Агенты откладывают тяжёлые задачи' : 'Отложить тяжёлые задачи агентов'
   if (!parts.length)
@@ -93,6 +98,9 @@ function toggle() {
       </button>
       <button class="link" @click="navigate('docker')">
         Выбрать контейнеры
+      </button>
+      <button class="link" @click="navigate('apps')">
+        Выбрать приложения
       </button>
     </div>
     <button v-if="inventoryError" class="link notice" @click="navigate('projects')">

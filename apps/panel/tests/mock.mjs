@@ -1,6 +1,12 @@
 // This module is only injected into the browser test context. It never ships in dist.
 export function installTestClient(version) {
-  const outside = '721~cargo.exe~whiteui~14.70~915~worktree~1|815~game.exe~~20.40~4070~foreground~0'
+  const outside = '721~cargo.exe~whiteui~14.70~915~worktree~1|815~game.exe~~20.40~4070~foreground~0|424~Code.exe~~6.20~601~desktop~0'
+  const applications = [
+    { path: 'C:\\Programs\\Microsoft VS Code\\Code.exe', count: 9, cpu: 8.4, ram: 1845000000, eco: true },
+    { path: 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe', count: 13, cpu: 5.7, ram: 3175000000, eco: true },
+    { path: 'D:\\Tools\\Telegram Desktop\\Telegram.exe', count: 1, cpu: 1.2, ram: 418000000, eco: false },
+    { path: 'D:\\Editors\\Alternative\\Code.exe', count: 2, cpu: 0.4, ram: 172000000, eco: true },
+  ]
   const outsideDocker = 'ff391e4090ab~storefront-worker-1~storefront~3.70~128~late~0'
   const member = (pid, port, cpu, ram, bytes, name = 'node.exe', eligible = true) => ({
     name, pid, creation: `13345678901234${ pid}`, parent_pid: 1234, cpu_percent: cpu, eligible,
@@ -32,6 +38,7 @@ export function installTestClient(version) {
   }
   const state = {
     version,
+    apps: { rules: [], pending: 0, applied: {} },
     agents: { enabled: false, log: 'off', log_error: false, rows: [], executable: 'C:\\Tools\\ShiftApp\\shift-mcp.exe' },
     diagnostics,
     mark_key: true,
@@ -75,7 +82,7 @@ export function installTestClient(version) {
       id, started, cpu: [73.7, 52.8, 9.1, 0, null, 0.9][i], ram: [345e6, 154e6, 1.3e9, 215e6, null, 76e6][i],
     })),
   }
-  window.fixture = { state, list, actions, containers, stats, servers, scan: 0 }
+  window.fixture = { state, list, actions, containers, stats, servers, applications, scan: 0 }
   window.__TAURI__ = {
     window: {
       getCurrentWindow: () => ({
@@ -199,6 +206,13 @@ export function installTestClient(version) {
           Object.assign(state.automation, request.rules)
         if (kind === 'agents')
           Object.assign(state.agents, request.settings)
+        if (kind === 'applist')
+          return structuredClone(window.fixture.applications)
+        if (kind === 'applications') {
+          if (state.active)
+            throw new Error('Режим игры')
+          state.apps.rules = request.rules
+        }
         if (kind === 'status') {
           state.cpu = 25 + Math.round(16 * Math.sin(actions.length) + 10 * Math.cos(actions.length / 3))
           state.ram = 51 + Math.round(2 * Math.cos(actions.length / 5))
@@ -209,6 +223,8 @@ export function installTestClient(version) {
         }
         if (kind === 'game' || kind === 'work') {
           state.active = kind === 'game'
+          state.apps.applied = Object.fromEntries(window.fixture.applications.filter(a => state.active && state.apps.rules.some(r => r.path === a.path)).map(a => [a.path, a.count]))
+          state.apps.pending = Object.values(state.apps.applied).reduce((n, count) => n + count, 0)
           state.game_since = state.active ? '2026-12-15T00:00:00.000' : null
           state.pending_count = state.active ? state.members.length : 0
           state.docker.pending = !state.active ? 0 : state.policies.docker.enabled

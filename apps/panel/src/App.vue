@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Activity, Bot, BriefcaseBusiness, Clock3, Container, Copy, Folders, Gamepad2, Keyboard, LayoutDashboard, Minus, Moon,
-  PanelBottomOpen, Square, SquarePen, Sun, X, Zap } from '@lucide/vue'
+  PanelBottomOpen, PanelsTopLeft, Square, SquarePen, Sun, X, Zap } from '@lucide/vue'
 import { WlDialog } from 'legato-ui'
 import { defineAsyncComponent, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import Brand from './Brand.vue'
@@ -13,12 +13,14 @@ import { root } from './selection'
 const Diagnostics = defineAsyncComponent(() => import('./Diagnostics.vue'))
 const Docker = defineAsyncComponent(() => import('./Docker.vue'))
 const Projects = defineAsyncComponent(() => import('./Projects.vue'))
+const Applications = defineAsyncComponent(() => import('./Applications.vue'))
 const Servers = defineAsyncComponent(() => import('./Servers.vue'))
 const Automation = defineAsyncComponent(() => import('./Automation.vue'))
 const Agents = defineAsyncComponent(() => import('./Agents.vue'))
 const items = [
   { key: 'overview', icon: LayoutDashboard },
   { key: 'projects', icon: Folders },
+  { key: 'apps', icon: PanelsTopLeft },
   { key: 'docker', icon: Container },
   { key: 'agents', icon: Bot },
   { key: 'diagnostics', icon: Activity },
@@ -67,6 +69,7 @@ onUnmounted(() => {
           <span>{{ pages[item.key] }}</span>
           <em v-if="(item.key === 'docker' && policies?.docker.enabled) || (item.key === 'projects' && policies?.node.enabled)">Авто</em>
           <em v-else-if="item.key === 'docker' && current?.docker?.items.length">{{ current.docker.items.length }}</em>
+          <em v-else-if="item.key === 'apps' && current?.apps?.rules.length">{{ current.apps.rules.length }}</em>
           <i
             v-if="item.key === 'diagnostics' && current?.diagnostics?.recording"
             class="recording" title="Идёт запись" data-testid="recording"
@@ -78,7 +81,7 @@ onUnmounted(() => {
           <h3>Игровая группа</h3>
           <button
             class="icon" aria-label="Состав игровой группы" title="Состав игровой группы"
-            @click="navigate('projects')"
+            @click="navigate(current?.apps?.rules.length && !selected.length && !watched.length && !policies?.node.enabled ? 'apps' : 'projects')"
           >
             <SquarePen :size="15" />
           </button>
@@ -92,8 +95,11 @@ onUnmounted(() => {
         <button v-if="policies?.node.enabled" class="link" @click="navigate('projects')">
           Node.js · {{ policies.node.except.length ? `кроме ${policies.node.except.length}` : 'все проекты' }}
         </button>
-        <button v-else-if="!group.length" class="link" @click="navigate('projects')">
+        <button v-else-if="!group.length && (selected.length || watched.length || !current?.apps?.rules.length)" class="link" @click="navigate('projects')">
           {{ selected.length || watched.length ? current?.title : 'Выбрать проекты' }}
+        </button>
+        <button v-if="current?.apps?.rules.length" class="link" @click="navigate('apps')">
+          Приложения · {{ current.apps.rules.length }}
         </button>
         <button v-if="policies?.docker.enabled" class="link" @click="navigate('docker')">
           Docker · {{ policies.docker.except.length ? `кроме ${policies.docker.except.length}` : 'пауза всем' }}
@@ -143,6 +149,7 @@ onUnmounted(() => {
       <main>
         <Overview v-if="page === 'overview'" />
         <Projects v-else-if="page === 'projects'" />
+        <Applications v-else-if="page === 'apps'" />
         <Docker v-else-if="page === 'docker'" />
         <Servers v-else-if="page === 'servers'" :key="current?.navigation" />
         <Automation v-else-if="page === 'automation'" />
@@ -212,7 +219,7 @@ kbd { padding:4px 8px; background:var(--wl-bg-soft); border-radius:6px; font:500
 }
 @media (max-height:620px) {
   aside .brand { height:62px }
-  .nav { height:38px; margin:1px 0 }
+  .nav { height:34px; margin:1px 0 }
   .tools { padding-top:8px }
   .state { height:40px; margin-top:4px }
 }

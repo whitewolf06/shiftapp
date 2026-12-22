@@ -1,7 +1,9 @@
 import type { AgentSettings, AgentState } from './agents'
+import type { ApplicationAction, ApplicationState } from './applications'
 import type { Policies, PolicyAction } from './policies'
 import type { Automation, Settings } from './rules'
 import { validAgents } from './agents'
+import { validApps } from './applications'
 import { validPolicies } from './policies'
 import { validRules } from './rules'
 
@@ -63,7 +65,7 @@ export interface DockerItem {
   milli: number
 }
 
-export type Page = 'overview' | 'projects' | 'docker' | 'diagnostics' | 'servers' | 'automation' | 'agents'
+export type Page = 'overview' | 'projects' | 'docker' | 'diagnostics' | 'servers' | 'automation' | 'agents' | 'apps'
 export type DiagnosticAction = 'record' | 'stoprecord' | 'autoenable' | 'autodisable' | 'logfolder' | 'mark'
 
 const loads = ['cpu_pct', 'gpu_pct', 'wsl_cpu_pct', 'group_cpu_pct', 'node_cpu_pct', 'foreground_cpu_pct'] as const
@@ -94,6 +96,7 @@ interface Diagnostics {
 
 export interface Status {
   agents?: AgentState
+  apps?: ApplicationState
   version?: string
   policies?: Policies
   automation?: Automation
@@ -144,6 +147,7 @@ interface DesktopWindow {
 }
 
 type Request =
+  | ApplicationAction
   | { kind: 'agents', settings: AgentSettings }
   | Settings | PolicyAction
   | { kind: 'pickgame' }
@@ -155,7 +159,7 @@ type Request =
   | ({ kind: 'confirmserver', scan: number } & Identity)
 type Signal = 'painted' | 'loaded'
 interface Tauri {
-  core: { invoke: (command: string, args: { request: Request | { kind: Signal | 'servers' | 'projects' | 'containers' | 'containerstats' | 'outside', error?: string } }) => Promise<unknown> }
+  core: { invoke: (command: string, args: { request: Request | { kind: Signal | 'servers' | 'projects' | 'containers' | 'containerstats' | 'outside' | 'applist', error?: string } }) => Promise<unknown> }
   window: { getCurrentWindow: () => DesktopWindow }
 }
 declare global {
@@ -221,6 +225,7 @@ function status(x: unknown): x is Status {
     && (x.game_since == null || typeof x.game_since === 'string')
     && (x.policies === undefined || validPolicies(x.policies))
     && (x.agents === undefined || validAgents(x.agents))
+    && (x.apps === undefined || validApps(x.apps))
     && (x.automation === undefined || validRules(x.automation))
     && (x.version === undefined || (typeof x.version === 'string' && /^\d+\.\d+\.\d+(?:[-+][\w.+-]+)?$/.test(x.version)))
     && Array.isArray(x.members) && x.members.every(identity)
@@ -233,7 +238,7 @@ function status(x: unknown): x is Status {
     && (x.mark_key === undefined || typeof x.mark_key === 'boolean')
     && Array.isArray(x.keys) && x.keys.length === 3 && x.keys.every(k => typeof k === 'boolean')
     && percent(x.cpu) && percent(x.ram) && memory(x.total_ram)
-    && (x.page === 'agents' || x.page === 'automation' || x.page === 'overview' || x.page === 'projects' || x.page === 'servers' || x.page === 'diagnostics' || x.page === 'docker') && integer(x.navigation)
+    && (x.page === 'apps' || x.page === 'agents' || x.page === 'automation' || x.page === 'overview' || x.page === 'projects' || x.page === 'servers' || x.page === 'diagnostics' || x.page === 'docker') && integer(x.navigation)
     && (x.diagnostics === undefined || diagnostics(x.diagnostics))
     && (x.docker === undefined || docker(x.docker))
 }

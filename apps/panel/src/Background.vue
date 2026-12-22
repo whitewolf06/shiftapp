@@ -75,10 +75,10 @@ async function sample() {
           <small>{{ memory(item.ram) }}</small>
         </div>
         <button
-          v-if="item.source" class="link" :aria-label="`Найти ${ item.project || item.name } в ${ item.source === 'docker' ? 'Docker' : 'проектах'}`"
+          v-if="item.source" class="link" :aria-label="`Найти ${item.project || item.name} в ${item.source === 'docker' ? 'Docker' : item.source === 'apps' ? 'приложениях' : 'проектах'}`"
           @click="navigate(item.source, `search:${ item.source === 'docker' ? item.name : item.project || item.name}`)"
         >
-          {{ item.source === 'docker' ? 'Docker' : 'Проекты' }} →
+          {{ item.source === 'docker' ? 'Docker' : item.source === 'apps' ? 'Правила' : 'Проекты' }} →
         </button>
       </div>
       <p v-if="!report.items.length && !report.notes.length" class="muted">
