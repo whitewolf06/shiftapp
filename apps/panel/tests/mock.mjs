@@ -5,6 +5,7 @@ export function installTestClient(version) {
     { path: 'C:\\Programs\\Microsoft VS Code\\Code.exe', count: 9, cpu: 8.4, ram: 1845000000, eco: true },
     { path: 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe', count: 13, cpu: 5.7, ram: 3175000000, eco: true },
     { path: 'D:\\Tools\\Telegram Desktop\\Telegram.exe', count: 1, cpu: 1.2, ram: 418000000, eco: false },
+    { path: 'D:\\Programs\\Blender Foundation\\blender.exe', count: 1, cpu: 0.5, ram: 1657472000, eco: true },
     { path: 'D:\\Editors\\Alternative\\Code.exe', count: 2, cpu: 0.4, ram: 172000000, eco: true },
   ]
   const outsideDocker = 'ff391e4090ab~storefront-worker-1~storefront~3.70~128~late~0'

@@ -4,6 +4,9 @@ export interface ApplicationState { rules: ApplicationRule[], pending: number, a
 export interface ApplicationAction { kind: 'applications', rules: ApplicationRule[] }
 export interface LiveApp { path: string, count: number, cpu: number, ram: number, eco: boolean }
 
+export const cpuThreshold = 2
+export const memoryThreshold = 512 * 1024 * 1024
+
 const obj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
 const count = (v: unknown): v is number => Number.isSafeInteger(v) && Number(v) >= 0
 const path = (v: unknown): v is string => typeof v === 'string' && v.length <= 2048 && /^[a-z]:\\.+\.exe$/i.test(v)
@@ -39,4 +42,24 @@ export function rows(live: LiveApp[], rules: ApplicationRule[], games: string[])
     mode: selected.get(image) ?? 'off' as const,
     protected: games.some(p => p.toLowerCase() === image.toLowerCase()),
   }))
+}
+
+type Row = ReturnType<typeof rows>[number]
+
+export function heavy(row: Row) {
+  return !row.protected && !!row.live && (row.live.cpu >= cpuThreshold || row.live.ram >= memoryThreshold)
+}
+
+export function visibleRows(items: Row[], filter: string, query: string) {
+  const search = query.trim().toLowerCase()
+  return items.filter((row) => {
+    if (!row.path.toLowerCase().includes(search))
+      return false
+    if (filter === 'saved')
+      return row.mode !== 'off'
+    if (filter === 'running')
+      return !!row.live
+    // From diagnostics the CPU spike may have ended or the app may have closed.
+    return search ? true : heavy(row)
+  })
 }

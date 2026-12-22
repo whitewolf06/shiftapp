@@ -3,27 +3,43 @@ import type { LiveApp, Mode } from './applications'
 import { ArrowDown, Check, Leaf, LockKeyhole, PanelsTopLeft, RefreshCw, Search } from '@lucide/vue'
 import { WlButton, WlInput, WlSegmented } from 'legato-ui'
 import { computed, onMounted, ref, shallowRef } from 'vue'
-import { rows, update, validList } from './applications'
+import { cpuThreshold, heavy, memoryThreshold, rows, update, validList, visibleRows } from './applications'
 import { bridge } from './client'
 import { busy, current, game, navigate, opened, run } from './model'
-import { memory, percent, processes } from './selection'
+import { amount, percent, processes } from './selection'
 
 const live = shallowRef<LiveApp[]>([])
 const loading = ref(false)
 const failure = ref('')
 const query = ref(opened.value?.startsWith('search:') ? opened.value.slice(7) : '')
-const filter = ref('all')
+const filter = ref('heavy')
 const state = computed(() => current.value?.apps)
 const saved = computed(() => state.value?.rules ?? [])
 const total = computed(() => saved.value.length)
-const options = computed(() => [{ value: 'all', label: 'Все' }, { value: 'saved', label: `С правилами · ${  total.value}` }])
+const items = computed(() => rows(live.value, saved.value, current.value?.automation?.paths ?? []))
+const options = computed(() => [
+  { value: 'heavy', label: `Тяжёлые · ${items.value.filter(heavy).length}` },
+  { value: 'running', label: `Запущенные · ${live.value.length}` },
+  { value: 'saved', label: `С правилами · ${total.value}` },
+])
+const scopeHint = computed(() => {
+  if (filter.value === 'saved')
+    return 'Здесь остаются и закрытые программы. Чтобы убрать правило, выбери «Не менять».'
+  if (filter.value === 'running')
+    return 'Здесь программы с открытым окном и знакомые ShiftApp приложения, которые работают в фоне.'
+  if (query.value.trim())
+    return 'Ищем среди всех запущенных программ и сохранённых правил, независимо от нагрузки.'
+  return `От ${cpuThreshold}% CPU или ${memoryThreshold / 1024 ** 2} МиБ ОЗУ. Складываем нагрузку всех процессов с одним путём.`
+})
+function appMemory(bytes: number) {
+  return bytes >= 1024 ** 3 ? `${amount(bytes / 1024 ** 3)} ГиБ` : `${amount(bytes / 1024 ** 2)} МиБ`
+}
 const modes = [
   { value: 'off', label: 'Не менять', title: 'Убрать правило' },
   { value: 'low', label: 'Ниже обычного', title: 'Снизить приоритет CPU в игре' },
   { value: 'eco', label: 'Эко', title: 'Включить EcoQoS в игре' },
 ] as const
-const list = computed(() => rows(live.value, saved.value, current.value?.automation?.paths ?? [])
-  .filter(row => (filter.value === 'all' || row.mode !== 'off') && row.path.toLowerCase().includes(query.value.trim().toLowerCase())))
+const list = computed(() => visibleRows(items.value, filter.value, query.value))
 const locked = computed(() => game.value || busy.value || loading.value || !state.value)
 
 async function refresh() {
@@ -57,8 +73,8 @@ onMounted(refresh)
     <div class="surface intro row">
       <span class="symbol"><PanelsTopLeft :size="23" /></span>
       <div>
-        <h2>Что делать в «Игре»</h2>
-        <p>Выбери действие один раз. ShiftApp подхватит и новые запуски, а в «Работе» вернёт исходные настройки.</p>
+        <h2>Что ограничить в «Игре»</h2>
+        <p>Выбери действие один раз. ShiftApp применит его и при следующем запуске программы.</p>
       </div>
     </div>
     <div v-if="game" class="row hint">
@@ -81,12 +97,25 @@ onMounted(refresh)
     <p v-if="failure" role="alert">
       {{ failure }}
     </p>
+    <p v-else class="note">
+      {{ scopeHint }}
+    </p>
     <p v-if="loading" class="note" role="status">
       Измеряем нагрузку…
     </p>
-    <div v-else-if="!list.length" class="surface blank">
-      <strong>{{ query ? 'Ничего не нашлось' : filter === 'saved' ? 'Правил пока нет' : 'Нет запущенных приложений из списка поддержки' }}</strong>
-      <p>Открой нужную программу и обнови список. Здесь доступны браузеры, редакторы, мессенджеры и другие поддерживаемые приложения.</p>
+    <div v-else-if="!list.length && !failure" class="surface blank">
+      <strong v-if="query.trim()">Ничего не нашлось</strong>
+      <strong v-else-if="filter === 'saved'">Правил пока нет</strong>
+      <strong v-else-if="filter === 'heavy'">Сейчас нет тяжёлых приложений</strong>
+      <strong v-else>Пока нет открытых приложений</strong>
+      <p v-if="filter !== 'running' && live.length">
+        <button class="link" @click="filter = 'running'; query = ''">
+          Показать запущенные приложения
+        </button>
+      </p>
+      <p v-else>
+        Открой нужную программу и обнови список.
+      </p>
     </div>
     <template v-else>
       <section v-for="row in list" :key="row.path" class="surface item" :class="{ selected: row.mode !== 'off' }" :aria-label="row.name">
@@ -102,8 +131,8 @@ onMounted(refresh)
             {{ row.path }}
           </div>
           <div v-if="row.live" class="metrics-line row">
-            <span>CPU <b>{{ percent(row.live.cpu) }}</b></span>
-            <span>ОЗУ <b>{{ memory(row.live.ram) }}</b></span>
+            <span :class="{ high: row.live.cpu >= cpuThreshold }">CPU <b>{{ percent(row.live.cpu) }}</b></span>
+            <span :class="{ high: row.live.ram >= memoryThreshold }">ОЗУ <b>{{ appMemory(row.live.ram) }}</b></span>
             <span>{{ processes(row.live.count) }}</span>
           </div>
           <div v-else class="metrics-line">
@@ -153,12 +182,13 @@ p { line-height:1.5; margin:4px 0 0 }
 .hint button { margin-left:auto }
 .item { padding:15px 17px; display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:15px }
 .item.selected { border-color:color-mix(in srgb,var(--mode) 38%,var(--line)) }
-.name { gap:10px; flex-wrap:wrap }
+.name { gap:10px; flex-wrap:wrap; overflow-wrap:anywhere }
 strong { color:var(--wl-text); font-weight:600; font-size:15px }
 .tag { font-size:12px; color:var(--mode); gap:4px }
 .path { font-size:12px; line-height:1.4; margin-top:4px; overflow-wrap:anywhere; user-select:text }
 .metrics-line { gap:16px; margin-top:8px; color:var(--wl-text-3); font-size:12px; font-variant-numeric:tabular-nums; flex-wrap:wrap }
 b { font-weight:550; color:var(--wl-text-2) }
+.high b { color:var(--mode); font-weight:650 }
 .modes { padding:3px; gap:2px; background:var(--wl-bg); border:1px solid var(--line); border-radius:11px }
 .modes button { font-size:12.5px; gap:4px; padding:8px 10px; border-radius:8px; font-weight:500; white-space:nowrap }
 .modes button:enabled:hover { background:var(--wl-bg-hover) }

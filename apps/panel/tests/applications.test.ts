@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { rows, update, validApps, validList } from '../src/applications'
+import { heavy, rows, update, validApps, validList, visibleRows } from '../src/applications'
 import { consumers } from '../src/outside'
 
 const code = 'C:\\Tools\\Code.exe'
@@ -7,6 +7,22 @@ const other = 'D:\\Apps\\Code.exe'
 const live = [code, other].map(path => ({ path, cpu: 2.4, ram: 1024, count: 1, eco: true }))
 
 describe('правила приложений', () => {
+  it('сравнивает общую нагрузку с порогами и убирает игры из тяжёлых', () => {
+    const app = { path: 'C:\\Tools\\Blender.exe', cpu: 2, count: 8, ram: 0, eco: true }
+    const atThreshold = { ...app, cpu: 0.1, ram: 512 * 1024 * 1024 }
+    expect(rows([app], [], []).some(heavy)).toBe(true)
+    expect(rows([atThreshold], [], []).some(heavy)).toBe(true)
+    expect(rows([{ ...atThreshold, cpu: 1.99, ram: atThreshold.ram - 1 }], [], []).some(heavy)).toBe(false)
+    expect(rows([app], [], [app.path.toLowerCase()]).some(heavy)).toBe(false)
+  })
+  it('показывает лёгкие приложения по запросу, а закрытые остаются в правилах', () => {
+    const items = rows([{ ...live[0]!, cpu: 0.2 }], update([], other, 'low'), [])
+    expect(visibleRows(items, 'heavy', '')).toHaveLength(0)
+    expect(visibleRows(items, 'heavy', ' code.exe ')).toHaveLength(2)
+    expect(visibleRows(items, 'running', '').map(v => v.path)).toEqual([code])
+    expect(visibleRows(items, 'saved', '').map(v => v.path)).toEqual([other])
+    expect(visibleRows(items, 'saved', 'Tools')).toHaveLength(0)
+  })
   it('отличает две установки и удаляет только одно правило', () => {
     const one = update([], code, 'low')
     const both = update(one, other, 'eco')
