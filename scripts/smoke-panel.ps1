@@ -136,7 +136,7 @@ try {
         test_dir = $state
         fixture_pid = $child.Id
         priority = 'Normal -> BelowNormal -> Normal'
-        verified = 'projects, PID and creation, port, memory, stale identity, watch, game, live tail, recorded incident, locked group, work, clear, tray navigation, read-only servers'
+        verified = 'agent settings, log levels, channel lifetime, projects, PID and creation, port, memory, stale identity, watch, game, live tail, recorded incident, locked group, work, clear, tray navigation, read-only servers'
     }
     if ($DockerStats) {
         $report.docker = @{ frames=4; core_cpu_percent=[Math]::Round($cpu,3); core_final_ws_mib=[Math]::Round($ws,2) }

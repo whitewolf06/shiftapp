@@ -49,6 +49,18 @@ fn main() {
     let start = request(1, json!({"kind":"status"}));
     assert!(start["data"]["page"] == "projects" && start["data"]["members"] == json!([]));
     assert!(start["data"]["active"] == false && start["data"]["busy"] == false);
+    assert_eq!(start["data"]["agents"]["enabled"], false);
+    assert_eq!(start["data"]["agents"]["log"], "off");
+    let agents = |id, enabled, log: &str| {
+        request(
+            id,
+            json!({"kind":"agents","settings":{"enabled":enabled,"log":log}}),
+        )
+    };
+    let connected = agents(601, true, "brief");
+    assert_eq!(connected["data"]["agents"]["enabled"], true);
+    assert_eq!(connected["data"]["agents"]["log"], "brief");
+    assert!(dir.join("agent-channel.json").is_file());
     assert!(
         start["data"]["version"]
             .as_str()
@@ -108,6 +120,12 @@ fn main() {
     );
     let game = request(5, json!({"kind":"game"}));
     assert_eq!(game["data"]["diagnostics"]["automatic"], true);
+    assert_eq!(
+        agents(602, true, "detailed")["data"]["agents"]["log"],
+        "detailed"
+    );
+    assert!(agents(603, false, "off")["error"].is_string());
+    assert!(dir.join("agent-channel.json").is_file());
     let mut sampled = false;
     for i in 0..100 {
         let state = request(100 + i, json!({"kind":"status"}));
@@ -166,6 +184,12 @@ fn main() {
     let work = request(7, json!({"kind":"work"}));
     assert_eq!(work["data"]["diagnostics"]["recording"], false);
     assert_eq!(work["data"]["report"][0]["ok"], true);
+    assert_eq!(
+        agents(604, false, "off")["data"]["agents"]["enabled"],
+        false
+    );
+    assert!(!dir.join("agent-channel.json").exists());
+    assert!(!dir.join("agents").exists());
     assert!(request(504, json!({"kind":"mark"}))["error"].is_string());
     assert_eq!(
         request(12, json!({"kind":"autodisable"}))["data"]["diagnostics"]["auto"],
