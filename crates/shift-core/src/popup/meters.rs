@@ -9,6 +9,7 @@ use windows::Win32::{
 
 #[derive(Default)]
 pub(crate) struct Meters {
+    free: Option<u64>,
     total: Option<u64>,
     previous: Option<Times>,
 }
@@ -21,6 +22,10 @@ struct Times {
 }
 
 impl Meters {
+    pub(crate) fn available_mib(&self) -> Option<u64> {
+        self.free.map(|n| n / 1_048_576)
+    }
+
     pub(crate) fn total_ram(&self) -> Option<u64> {
         self.total
     }
@@ -36,6 +41,7 @@ impl Meters {
             .ok()
             .and_then(|()| used(memory.ullTotalPhys, memory.ullAvailPhys));
         self.total = ram.map(|_| memory.ullTotalPhys);
+        self.free = ram.map(|_| memory.ullAvailPhys);
         (cpu, ram)
     }
 

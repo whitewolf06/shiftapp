@@ -1,5 +1,6 @@
 [package]
 name = "shift-core"
+default-run = "shift-core"
 version = "0.15.0"
 edition = "2024"
 publish = false

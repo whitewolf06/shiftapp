@@ -1,4 +1,5 @@
 #![windows_subsystem = "windows"]
+mod agent_hub;
 mod approval;
 mod commands;
 mod config;

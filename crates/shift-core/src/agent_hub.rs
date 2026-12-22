@@ -1,0 +1,129 @@
+//! Local control lives in the tray. MCP clients can ask for resources, never change the mode.
+mod journal;
+#[cfg(test)]
+mod tests;
+use crate::popup::Meters;
+use serde_json::{Value, json};
+use shift_core::agents::{Budget, Command, Load, Packet, Settings, channel::Server};
+use std::{
+    path::{Path, PathBuf},
+    sync::{Arc, Mutex, MutexGuard},
+    thread,
+    time::{Duration, Instant},
+};
+
+#[derive(Default)]
+struct Live {
+    settings: Settings,
+    budget: Budget,
+    error: bool,
+}
+
+#[derive(Clone, Default)]
+pub struct Dashboard(Arc<Mutex<Live>>);
+
+impl Dashboard {
+    fn lock(&self) -> MutexGuard<'_, Live> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner())
+    }
+    pub fn enabled(&self) -> bool {
+        self.lock().settings.enabled
+    }
+    pub fn snapshot(&self) -> Value {
+        let live = self.lock();
+        let exe = std::env::current_exe()
+            .ok()
+            .map(|f| f.with_file_name("shift-mcp.exe"));
+        json!({"enabled":live.settings.enabled,"log":live.settings.log,
+            "log_error":live.error,"rows":live.budget.rows(Instant::now()),
+            "executable":exe})
+    }
+}
+
+#[derive(Default)]
+pub struct Hub {
+    pub view: Dashboard,
+    server: Option<Server>,
+    pub game: bool,
+}
+
+impl Hub {
+    pub fn restrict(&self, game: bool) {
+        self.view.lock().budget.game = game;
+    }
+    pub fn configure(&mut self, dir: &Path, cfg: Settings) -> Result<(), String> {
+        if !cfg.enabled {
+            self.view.lock().settings.enabled = false;
+            self.server = None;
+            self.view = Dashboard::default();
+        } else if self.server.is_none() {
+            let mut worker = Worker {
+                dashboard: self.view.clone(),
+                dir: dir.to_owned(),
+                cache: None,
+            };
+            self.server = Some(
+                Server::start(dir, move |p| worker.process(p))
+                    .map_err(|e| format!("Не удалось открыть канал для агентов. {e}"))?,
+            );
+        }
+        let mut live = self.view.lock();
+        live.settings = cfg;
+        live.error = false;
+        Ok(())
+    }
+
+    pub fn settings(&self) -> Settings {
+        self.view.lock().settings
+    }
+}
+
+struct Worker {
+    dashboard: Dashboard,
+    dir: PathBuf,
+    cache: Option<(Instant, Load)>,
+}
+
+impl Worker {
+    fn load(&mut self) -> Option<Load> {
+        if let Some((at, load)) = self.cache
+            && at.elapsed() < Duration::from_secs(2)
+        {
+            return Some(load);
+        }
+        let mut meters = Meters::default();
+        meters.sample();
+        thread::sleep(Duration::from_millis(250));
+        let cpu_percent = meters.sample().0?;
+        let load = Load {
+            cpu_percent,
+            free_mib: meters.available_mib()?,
+            cores: std::thread::available_parallelism().ok()?.get() as u32,
+        };
+        self.cache = Some((Instant::now(), load));
+        Some(load)
+    }
+
+    fn process(&mut self, p: Packet) -> Value {
+        let load = if matches!(p.command, Command::Release { .. }) {
+            None
+        } else {
+            self.load()
+        };
+        // One listener makes decisions serially. The UI mutex never covers sampling or disk I/O.
+        let (level, result) = {
+            let mut live = self.dashboard.lock();
+            if !live.settings.enabled {
+                return json!({"error":"disabled"});
+            }
+            match live.budget.handle(&p, load, Instant::now()) {
+                Ok(reply) => (live.settings.log, reply),
+                Err(e) => return json!({"error":e}),
+            }
+        };
+        if journal::record(&self.dir, level, &p, &result, load).is_err() {
+            self.dashboard.lock().error = true;
+        }
+        result
+    }
+}

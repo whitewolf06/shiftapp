@@ -17,6 +17,7 @@ use std::{collections::BTreeSet, path::PathBuf};
 
 #[derive(Debug)]
 pub enum Action {
+    Agents(shift_core::agents::Settings),
     Configure(Rules),
     Policy(Scope, Rule),
     Startup(bool),
@@ -34,6 +35,7 @@ pub enum Action {
 
 #[derive(Default)]
 pub struct State {
+    pub agents: crate::agent_hub::Dashboard,
     pub automation: automation::Status,
     pub docker: docker::Status,
     pub policies: Policies,
@@ -51,6 +53,7 @@ pub struct State {
 }
 
 pub struct Session {
+    agents: crate::agent_hub::Hub,
     auto: automation::Auto,
     dir: PathBuf,
     load_settings: bool,
@@ -68,6 +71,7 @@ pub struct Session {
 impl Session {
     pub fn open(config: &Config) -> (Self, State) {
         let mut session = Self {
+            agents: Default::default(),
             auto: automation::Auto::open(&config.dir, config.test),
             dir: config.dir.clone(),
             load_settings: config.pid.is_none() && config.project.is_none(),
@@ -95,11 +99,15 @@ impl Session {
             }
             Ok(())
         });
-        let state = session.snapshot(result, false);
+        let agents = settings::load(&config.dir, "agents-v1.json")
+            .and_then(|saved| session.agents.configure(&config.dir, saved));
+        let state = session.snapshot(join(result, agents), false);
         (session, state)
     }
 
     fn snapshot(&self, result: Result<(), String>, closing: bool) -> State {
+        self.agents
+            .restrict(self.active() || self.recovering || closing);
         let mut members = self.engine.identities();
         let tracked = self.engine.automatic();
         let automatic = tracked.len();
@@ -115,6 +123,7 @@ impl Session {
             }
             [] if docker.pending > 0 => format!("Docker · к восстановлению {}", docker.pending),
             [] if !docker.items.is_empty() => format!("Docker · выбрано {}", docker.items.len()),
+            [] if self.agents.view.enabled() => "Согласование задач ИИ-агентов".into(),
             [] => "Выбери проект или контейнер".into(),
             [(pid, _)] if self.sample.is_some() => format!("Тестовый процесс · PID {pid}"),
             [(pid, _)] => format!("{} · PID {pid}", self.label.as_deref().unwrap_or("Процесс")),
@@ -125,6 +134,7 @@ impl Session {
             ),
         };
         State {
+            agents: self.agents.view.clone(),
             automation: self.auto.status.clone(),
             policies: self.policies.clone(),
             docker,
@@ -171,7 +181,17 @@ impl Session {
             self.docker.report.clear();
         }
         let mut completed = None;
+        if matches!(action, Game | Toggle | Exit) {
+            self.agents.restrict(true);
+        }
         let result = match action {
+            Agents(cfg)
+                if self.agents.view.enabled() != cfg.enabled
+                    && (self.active() || self.recovering) =>
+            {
+                Err("Для изменения подключения вернись в «Работу».".into())
+            }
+            Agents(cfg) => self.configure_agents(cfg),
             Policy(..) | Configure(_) | Resume | Choose(_) | Docker(_) | Clear | Demo
                 if self.active() || self.recovering =>
             {
@@ -223,7 +243,8 @@ impl Session {
     }
 
     fn active(&self) -> bool {
-        self.engine.active()
+        self.agents.game
+            || self.engine.active()
             || self.docker.active()
             || self.monitor.is_some()
             || self.docker_rule_active

@@ -35,13 +35,19 @@ impl View {
     pub fn sync(&mut self, state: &State, busy: bool) {
         self.active = state.active;
         self.busy = busy;
-        self.automatic = state.policies.any();
+        self.automatic = state.policies.any() || state.agents.enabled();
         self.count = state.members.len().max(state.roots.len()) + state.docker.items.len();
         self.status = if busy {
             "Применяем изменения…".into()
         } else if let Some(message) = state.error.as_deref() {
             message.lines().next().unwrap_or("Ошибка").to_owned()
-        } else if self.automatic && state.active {
+        } else if state.agents.enabled() && self.count == 0 && !state.policies.any() {
+            if state.active {
+                "Тяжёлые задачи отложены".into()
+            } else {
+                "ИИ-агенты · по нагрузке".into()
+            }
+        } else if state.policies.any() && state.active {
             format!(
                 "Процессы · {}   Docker · {}",
                 state.pending_count, state.docker.pending
@@ -66,7 +72,7 @@ impl View {
             format!("Приоритет снижен · {}", processes(state.pending_count))
         } else if let Some(pid) = state.completed {
             format!("Сервер с PID {pid} завершён")
-        } else if self.automatic {
+        } else if state.policies.any() {
             state.policies.label().into()
         } else if !state.docker.items.is_empty() {
             format!(

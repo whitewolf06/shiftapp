@@ -1,5 +1,6 @@
 //! Admission is cooperative. No command, path, environment or process handle crosses this API.
 mod budget;
+pub mod channel;
 pub use budget::{Budget, Load};
 use serde::{Deserialize, Serialize};
 

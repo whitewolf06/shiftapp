@@ -3,6 +3,15 @@ use super::{Monitor, Session, join};
 impl Session {
     pub(super) fn game(&mut self) -> Result<(), String> {
         if self.roots.is_empty() && !self.policies.node.enabled {
+            if self.agents.view.enabled()
+                && self.engine.target().is_none()
+                && !self.docker.selected()
+                && !self.policies.docker.enabled
+            {
+                self.engine.require_work()?;
+                self.agents.game = true;
+                return Ok(());
+            }
             return self.apply_selection();
         }
         if self.active() {
@@ -54,6 +63,7 @@ impl Session {
     }
 
     pub(super) fn work(&mut self) -> Result<(), String> {
+        self.agents.game = false;
         self.monitor = None;
         self.docker_rule_active = false;
         let windows = if self.recovering {

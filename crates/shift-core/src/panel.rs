@@ -218,6 +218,7 @@ impl App {
             return;
         }
         let action = match request {
+            Request::Agents { settings } => Action::Agents(settings),
             Request::Policy { scope, rule } => Action::Policy(scope, rule),
             Request::Configure { rules } => Action::Configure(rules),
             Request::Startup { on } => Action::Startup(on),

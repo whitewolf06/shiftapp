@@ -72,7 +72,8 @@ impl Policies {
 
 impl State {
     pub fn has_targets(&self) -> bool {
-        self.policies.any()
+        self.agents.enabled()
+            || self.policies.any()
             || self.target.is_some()
             || !self.roots.is_empty()
             || !self.docker.items.is_empty()
@@ -80,6 +81,19 @@ impl State {
 }
 
 impl Session {
+    pub(super) fn configure_agents(
+        &mut self,
+        cfg: shift_core::agents::Settings,
+    ) -> Result<(), String> {
+        let old = self.agents.settings();
+        settings::store(&self.dir, "agents-v1.json", &cfg)?;
+        if let Err(error) = self.agents.configure(&self.dir, cfg) {
+            settings::store(&self.dir, "agents-v1.json", &old)?;
+            return Err(error);
+        }
+        Ok(())
+    }
+
     pub(super) fn load_policies(&mut self) -> Result<(), String> {
         let saved: Policies = settings::load(&self.dir, FILE)?;
         saved.validate(self.auto.status.isolated)?;
