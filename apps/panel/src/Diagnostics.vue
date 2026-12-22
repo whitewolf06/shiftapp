@@ -3,7 +3,6 @@ import { Activity, Circle, Cpu, FolderOpen, Gpu, HardDrive, MemoryStick, Play, S
 import { WlButton, WlSwitch } from 'legato-ui'
 import { computed } from 'vue'
 import History from './History.vue'
-import LoadDetails from './LoadDetails.vue'
 import { busy, current, run } from './model'
 import { amount, percent } from './selection'
 
@@ -22,7 +21,7 @@ const sources = computed(() => [
 ])
 const note = computed(() => {
   if (!log.value?.recording)
-    return 'Во время записи ShiftApp сохраняет показатели в CSV раз в секунду.'
+    return 'Во время записи ShiftApp сохраняет замеры ПК раз в секунду, Docker — примерно раз в две.'
   return log.value.automatic
     ? 'Запись закончится при возврате в «Работу».'
     : 'Запись идёт и при закрытой панели. Останови её здесь или в трее.'
@@ -89,13 +88,14 @@ function temperature(value?: number | null) {
       </p>
     </section>
 
-    <div class="row spread section-head">
-      <h2>Нагрузка</h2>
-      <span v-if="log.recording || log.samples" class="muted">
-        {{ log.recording ? 'Замеров' : 'Замеров за последний сеанс' }} · {{ amount(log.samples) }}
+    <History :recording="log.recording" :files="log.files" :samples="log.samples" />
+    <div v-if="log.recording" class="row spread section-head">
+      <h2>Сейчас на компьютере</h2>
+      <span class="muted">
+        Замеров · {{ amount(log.samples) }}
       </span>
     </div>
-    <div class="metrics">
+    <div v-if="log.recording" class="metrics">
       <section class="surface readings">
         <h3 class="row">
           <Cpu :size="17" />Процессор
@@ -151,8 +151,7 @@ function temperature(value?: number | null) {
           </tbody>
         </table>
         <p class="muted">
-          {{ !log.recording ? 'Показатели появятся во время записи.'
-            : !data ? 'Ждём первый замер…' : 'Один процесс может входить в несколько строк. Прочерк означает, что данных нет.' }}
+          {{ !data ? 'Ждём первый замер…' : 'Один процесс может входить в несколько строк. Прочерк означает, что данных нет.' }}
         </p>
       </section>
     </div>
@@ -174,17 +173,11 @@ function temperature(value?: number | null) {
         Открыть папку
       </WlButton>
     </section>
-    <section v-if="data?.cores || data?.growth || data?.top_cpu" class="surface storage-live">
-      <h3>Сейчас на компьютере</h3>
-      <LoadDetails :data="data" />
-    </section>
-    <History />
   </div>
 </template>
 
 <style scoped>
 .controls, .storage, .readings, .sources { padding:17px 20px }
-.storage-live { padding:16px; margin-top:14px }
 .controls .auto { flex-wrap:wrap; gap:6px; font-size:13px }
 .controls { background:linear-gradient(105deg,var(--wl-bg-raised) 55%,var(--wl-accent-soft)) }
 .controls .row, .storage { gap:14px }

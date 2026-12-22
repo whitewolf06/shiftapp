@@ -135,7 +135,8 @@ interface DesktopWindow {
 type Request =
   | Settings | PolicyAction
   | { kind: 'pickgame' }
-  | { kind: 'history', file: string | null, at: number | null }
+  | { kind: 'history', file: string | null, at: number | null, wide: boolean }
+  | { kind: 'recent', session: number | null, after: number }
   | { kind: 'status' | 'work' | 'game' | 'theme' | 'resume' | DiagnosticAction }
   | { kind: 'choose', members: Identity[], watch: string[] }
   | { kind: 'docker', items: DockerItem[] }

@@ -17,7 +17,7 @@ export function installTestClient(version) {
     diagnostics.recording = true
     diagnostics.automatic = automatic
     diagnostics.files++
-    diagnostics.samples = 73
+    diagnostics.samples = 161
     diagnostics.bytes += 31 * 1024
     diagnostics.latest = {
       cpu_pct: 97.4, cpu_temp_c: null, gpu_pct: 81, gpu_temp_c: 62, vram_used_mib: 7120, vram_total_mib: 16384,
@@ -140,17 +140,51 @@ export function installTestClient(version) {
         }
         if (kind === 'mark')
           diagnostics.marks = (diagnostics.marks || 0) + 1
-        if (kind === 'history') {
+        if (kind === 'history' || kind === 'recent') {
           const file = '01797582720000000000'
-          const rows = Array.from({ length: 12 }, (_, i) => ({
-            shiftapp_utc: new Date(1797582720000 + i * 1000).toISOString(),
-            game: i < 6 ? '0' : '1', mark: i === 5 ? '1' : '0', group_cpu_pct: i < 6 ? '34' : '10',
-            group_ws_mib: i < 6 ? '984' : '930', ram_available_mib: '11776',
-            cpu_pct: i < 6 ? '55' : '23', cores: '100|20|15|100', top_cpu: '8124 node.exe 18%',
-            branches: '1797582700000~Codex.exe #30 → node.exe #8124 [whiteui]~27~1800~6',
-            growth: '8124 node.exe [whiteui] · 1800 МиБ · рост с 400 МиБ',
-          }))
-          return { file, files: [file], start: 0, count: rows.length, rows, marks: [5] }
+          const older = '01797582000000000000'
+          const old = request.file === older
+          const live = kind === 'recent'
+          const samples = diagnostics.samples
+          const start = live && request.session === diagnostics.files ? request.after : 0
+          const utc = i => new Date(1797582720000 + i * 1000).toISOString()
+          const rows = Array.from({ length: samples - start }, (_, j) => {
+            const i = j + start
+            const game = i >= 81 && i < 130
+            const peak = 1 / (1 + ((i - 66) / 6) ** 2)
+            const cpu = i === 66 ? 97.4 : (game ? 40 : 55) + Math.sin(i * .62) * 7 + Math.sin(i * .15) * 8 + peak * 30
+            const usage = game ? 5 + 2 * Math.sin(i) : 19 + Math.sin(i * .41) * 5 + 24 * peak
+            const row = {
+              shiftapp_utc: utc(i), elapsed_ms: String(i * 1000), game: game ? '1' : '0',
+              mark: i === 80 ? '1' : '0', group_cpu_pct: game ? '10' : '34', group_ws_mib: game ? '930' : '984',
+              ram_available_mib: String(Math.round(11776 + 500 * Math.cos(i / 20))), ram_total_mib: '65536',
+              gpu_pct: String(Math.round((game ? 75 : 21) + Math.cos(i / 8) * 6 + Math.sin(i) * 3)),
+              vram_used_mib: game ? '7200' : '3270', vram_total_mib: '16384',
+              cpu_pct: cpu.toFixed(2), cores: '100|20|15|100', top_cpu: '8124 node.exe 18%',
+              branches: [
+                `1797582700000~Codex.exe #30 → node.exe #8124 [whiteui]~${usage.toFixed(2)}~1800~6~30-91`,
+                '1797582700400~MsMpEng.exe #2156~4.9~410~1~2156-84',
+                '1797582700300~Chrome.exe #2108~3.5~2600~11~2108-51',
+              ].join('|'),
+            }
+            if (i === 80)
+              row.growth = '8124 node.exe [whiteui] · 1800 МиБ · рост с 400 МиБ'
+            if (!old && i % 2 === 0) {
+              row.docker_elapsed_ms = String(i * 1000)
+              row.docker = [
+                `4be1d9313f2c~storefront-worker-1~storefront~${game ? 0 : usage.toFixed(2)}~3350~${Number(game)}`,
+                `a42d1b84b735~storefront-api-1~storefront~${game ? 0 : (7 + Math.sin(i) * 2).toFixed(2)}~985~${Number(game)}`,
+                `72f54a9e52c2~data-postgres~data~${(3 + Math.sin(i)).toFixed(2)}~1920~0`,
+              ].join('|')
+            }
+            return row
+          })
+          const events = [[66, 'cpu', 97.4], [80, 'mark'], [81, 'game'], [130, 'work']]
+            .map(([at, kind, value = null]) => ({ at, kind, value, utc: utc(at) }))
+          const page = { start, count: samples, rows, events, marks: [80], has_docker: !old }
+          if (live)
+            return { ...page, session: diagnostics.files, first: 0, file: null, files: [] }
+          return { ...page, file: old ? older : file, files: [file, older] }
         }
         if (kind === 'pickgame')
           return 'C:\\Games\\Racer.exe'

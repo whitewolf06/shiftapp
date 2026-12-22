@@ -6,8 +6,11 @@ export interface Details {
   growth?: string | null
   branches?: string | null
 }
-interface Row extends Details {
+export interface Row extends Details {
   shiftapp_utc: string
+  elapsed_ms?: string
+  docker?: string
+  docker_elapsed_ms?: string
   game: string
   mark?: string
   cpu_pct?: string
@@ -16,10 +19,27 @@ interface Row extends Details {
   group_alive?: string
   group_ws_mib?: string
   ram_available_mib?: string
+  ram_total_mib?: string
+  vram_used_mib?: string
+  vram_total_mib?: string
+  cpu_temp_c?: string
+  gpu_temp_c?: string
   node_cpu_pct?: string
   wsl_cpu_pct?: string
 }
+const kinds = ['cpu', 'gpu', 'ram', 'growth', 'mark', 'work', 'game', 'gap'] as const
+const incidentKinds = new Set<unknown>(kinds)
+export interface Incident {
+  kind: typeof kinds[number]
+  at: number
+  utc: string
+  value: number | null
+}
 export interface Archive {
+  session?: number
+  first?: number
+  events?: Incident[]
+  has_docker?: boolean
   file: string | null
   files: string[]
   marks: number[]
@@ -33,40 +53,56 @@ const nat = (n: unknown): n is number => Number.isSafeInteger(n) && Number(n) >=
 export function archive(x: unknown): x is Archive {
   return obj(x) && Array.isArray(x.files) && x.files.every(id => typeof id === 'string' && /^\d{20}$/.test(id))
     && (x.file === null ? !x.files.length : typeof x.file === 'string' && x.files.includes(x.file))
-    && nat(x.start) && nat(x.count) && Array.isArray(x.rows) && x.rows.length <= 121
+    && nat(x.start) && nat(x.count) && Array.isArray(x.rows) && x.rows.length <= 361
+    && (x.has_docker === undefined || typeof x.has_docker === 'boolean')
+    && (x.session === undefined || (nat(x.session) && nat(x.first) && x.first <= x.start
+      && x.count - x.first <= 361 && x.file === null && x.start + x.rows.length === x.count))
     && x.start + x.rows.length <= x.count && x.rows.every((r: unknown) =>
-      obj(r) && Object.values(r).every(v => typeof v === 'string' && v.length <= 16384)
+      obj(r) && Object.values(r).every(v => typeof v === 'string' && v.length <= 65536)
       && typeof r.shiftapp_utc === 'string' && Number.isFinite(Date.parse(r.shiftapp_utc))
       && (r.game === '0' || r.game === '1'))
     && Array.isArray(x.marks) && x.marks.every(n => nat(n) && n < Number(x.count))
+    && (x.events === undefined || (Array.isArray(x.events) && x.events.length <= 1027
+      && x.events.every((e: unknown) => obj(e) && nat(e.at) && e.at < Number(x.count)
+        && incidentKinds.has(e.kind) && (e.value === null || (typeof e.value === 'number' && Number.isFinite(e.value) && e.value >= 0))
+        && typeof e.utc === 'string' && Number.isFinite(Date.parse(e.utc)))))
 }
 
 export async function getArchive(file: string | null, at: number | null) {
-  const data = await bridge().core.invoke('panel', { request: { kind: 'history', file, at } })
+  const data = await bridge().core.invoke('panel', { request: { kind: 'history', file, at, wide: true } })
   if (!archive(data))
     throw new Error('Не удалось прочитать журнал. Проверь версию ShiftApp.')
   return data
 }
 
-export function load(v?: string) {
-  const n = Number(v)
-  return v && n >= 0 && n <= 100 ? n : null
+export function mergeRecent(previous: Archive | undefined, next: Archive): Archive {
+  const start = next.first
+  if (start === undefined || next.session === undefined)
+    throw new Error('Не удалось получить текущие замеры.')
+  const prefix = previous?.session === next.session && previous.count === next.start && previous.start <= start
+    ? previous.rows.slice(start - previous.start)
+    : []
+  if (prefix.length !== next.start - start)
+    throw new Error('Пропущена часть записи. Открой текущие замеры ещё раз.')
+  return { ...next, start, rows: [...prefix, ...next.rows] }
 }
 
-export function path(rows: Row[], key: 'cpu_pct' | 'group_cpu_pct' | 'gpu_pct') {
-  let line = ''
-  let last = 0
-  rows.forEach((r, i) => {
-    const n = load(r[key])
-    const at = Date.parse(r.shiftapp_utc)
-    if (n === null) {
-      last = 0
-      return
-    }
-    line += `${last && at - last <= 2500 ? 'L' : 'M'}${i} ${100 - n}`
-    last = at
+export async function getRecent(previous?: Archive) {
+  const data = await bridge().core.invoke('panel', {
+    request: { kind: 'recent', session: previous?.session ?? null, after: previous?.count ?? 0 },
   })
-  return line
+  if (!archive(data))
+    throw new Error('Не удалось прочитать замеры. Проверь версию ShiftApp.')
+  return mergeRecent(previous, data)
+}
+
+export function load(v?: string) {
+  const n = Number(v)
+  return v?.trim() && n >= 0 && n <= 100 ? n : null
+}
+
+export function timestamp(row: Row) {
+  return row.elapsed_ms && nat(Number(row.elapsed_ms)) ? Number(row.elapsed_ms) : Date.parse(row.shiftapp_utc)
 }
 
 export function compare(rows: Row[], cursor: number) {
@@ -79,7 +115,7 @@ export function compare(rows: Row[], cursor: number) {
   for (let i = 0; i < 15; i++) {
     const a = rows[edge - i - 1]
     const b = rows[edge + i]
-    if (a?.game !== '0' || b?.game !== '1' || Date.parse(b.shiftapp_utc) - Date.parse(a.shiftapp_utc) > (2 * i + 3) * 1000)
+    if (a?.game !== '0' || b?.game !== '1' || timestamp(b) - timestamp(a) > (2 * i + 3) * 1000 || timestamp(b) < timestamp(a))
       break
     before.push(a)
     after.push(b)

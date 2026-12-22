@@ -1,133 +1,209 @@
 <script setup lang="ts">
-import type { Archive } from './history'
+import type { Source } from './diagnosticSources'
+import { ChevronLeft, ChevronRight, Radio } from '@lucide/vue'
 import { WlButton } from 'legato-ui'
-import { computed, nextTick, ref, shallowRef } from 'vue'
-import { compare, getArchive, load, path } from './history'
+import { computed, ref, shallowRef, watch } from 'vue'
+import { frames, memory, mib } from './diagnosticSources'
+import { compare, timestamp } from './history'
 import LoadDetails from './LoadDetails.vue'
 import { percent } from './selection'
+import SourceTable from './SourceTable.vue'
+import { incidentTitle, time } from './timeline'
+import Timeline from './Timeline.vue'
+import { useHistory } from './useHistory'
 
-const container = ref<HTMLElement>()
-const data = shallowRef<Archive>()
-const loading = ref(false)
-const error = ref('')
-const cursor = ref(0)
-const rows = computed(() => data.value?.rows ?? [])
-const row = computed(() => rows.value[cursor.value])
+const props = defineProps<{ recording: boolean, files: number, samples: number }>()
+const { data, loading, error, live, following, cursor, rows, row, show, jump, select, resume } = useHistory(props)
+const docker = ref(false)
+const pin = shallowRef<Source>()
+const readings = computed(() => frames(rows.value, docker.value))
+const frame = computed(() => readings.value[cursor.value])
+const source = computed(() => frame.value?.sources.find(s => s.id === pin.value?.id))
+const events = computed(() => data.value?.events ?? [])
+const here = computed(() => (data.value?.start ?? 0) + cursor.value)
+const highlights = computed(() => {
+  const nearby = [...events.value].sort((a, b) => Math.abs(a.at - here.value) - Math.abs(b.at - here.value))
+  return nearby.slice(0, 3).sort((a, b) => a.at - b.at)
+})
 const delta = computed(() => compare(rows.value, cursor.value))
-const series = computed(() => (['cpu_pct', 'group_cpu_pct', 'gpu_pct'] as const).map((k, i) => ({
-  title: ['Весь CPU', 'Группа', 'GPU'][i], color: ['primary', 'third', 'secondary'][i],
-  path: path(rows.value, k), load: percent(load(row.value?.[k])),
-})))
-const time = (utc?: string) => utc ? new Date(utc).toLocaleTimeString('ru-RU') : ''
 const date = (id: string) => new Date(Number(id.slice(0, -6))).toLocaleString('ru-RU')
 
-async function show(file: string | null = null, at: number | null = null) {
-  if (loading.value)
-    return
-  error.value = ''
-  loading.value = true
-  try {
-    const result = await getArchive(file, at)
-    data.value = result
-    await nextTick()
-    if (!file && result.file)
-      container.value?.scrollIntoView({ block: 'start' })
-    cursor.value = Math.max(0, Math.min(result.rows.length - 1, (at ?? result.marks.at(-1) ?? result.count) - result.start))
-  }
-  catch (e) {
-    error.value = e instanceof Error ? e.message : String(e)
-  }
-  finally {
-    loading.value = false
-  }
+function primary() {
+  pin.value = frame.value?.sources[0]
 }
-function point(e: MouseEvent) {
-  const rect = (e.currentTarget as SVGElement).getBoundingClientRect()
-  cursor.value = Math.round((e.clientX - rect.left) / rect.width * (rows.value.length - 1))
+watch([docker, () => data.value?.file, () => data.value?.session], primary)
+watch(frame, (next) => {
+  if (!pin.value && next?.sources.length)
+    primary()
+})
+function pick(at: number) {
+  pin.value = undefined
+  jump(at)
+  if (at === here.value)
+    primary()
+}
+function page(offset: number) {
+  const d = data.value
+  if (d?.file) {
+    const at = offset < 0 ? d.start - 1 : d.start + rows.value.length
+    void show(d.file, at)
+  }
 }
 </script>
 
 <template>
-  <section ref="container" class="surface past">
-    <div class="row spread">
-      <h2>История и зависания</h2>
-      <WlButton :disabled="loading" @click="show()">
-        {{ loading ? 'Открываем…' : data ? 'Обновить историю' : 'Открыть историю' }}
-      </WlButton>
+  <section class="surface past">
+    <div class="row spread controls">
+      <h2>История происшествий</h2>
+      <div class="row">
+        <span v-if="following" class="on row"><Radio :size="14" />Сейчас</span>
+        <WlButton v-else-if="recording" size="sm" variant="secondary" @click="resume">
+          К текущим замерам
+        </WlButton>
+        <WlButton size="sm" variant="secondary" :disabled="loading && !live" @click="show()">
+          {{ live || !data ? 'Открыть историю' : 'Обновить историю' }}
+        </WlButton>
+      </div>
     </div>
     <p v-if="error" role="alert">
       {{ error }}
     </p>
-    <p v-else-if="!data || !data.file" class="muted">
-      {{ data ? 'Пока нет записей.' : 'Отметь зависание во время записи, чтобы вернуться к нему здесь.' }}
+    <div v-if="data?.file" class="row file">
+      <select aria-label="Запись" :value="data.file" :disabled="loading" @change="show(($event.target as HTMLSelectElement).value)">
+        <option v-for="id in data.files" :key="id" :value="id">
+          {{ date(id) }}
+        </option>
+      </select>
+      <div v-if="data.count > rows.length" class="row paging">
+        <button class="link row" :disabled="!data.start || loading" @click="page(-1)">
+          <ChevronLeft :size="15" />Раньше
+        </button>
+        <span class="muted">{{ data.start + 1 }}–{{ data.start + rows.length }} из {{ data.count }}</span>
+        <button class="link row" :disabled="data.start + rows.length >= data.count || loading" @click="page(1)">
+          Позже<ChevronRight :size="15" />
+        </button>
+      </div>
+      <select v-if="data.marks.length" aria-label="Метки" :value="-1" @change="pick(Number(($event.target as HTMLSelectElement).value))">
+        <option disabled :value="-1">
+          Метки · {{ data.marks.length }}
+        </option>
+        <option v-for="m in data.marks" :key="m" :value="m">
+          Метка · № {{ m + 1 }}
+        </option>
+      </select>
+    </div>
+    <p v-if="!row && !error" class="muted">
+      {{ loading || live ? 'Ждём замеры…' : 'Начни запись, чтобы увидеть график нагрузки и перейти к скачкам CPU, GPU и памяти.' }}
     </p>
-    <template v-else>
-      <div class="row tools">
-        <select aria-label="Запись" :value="data.file" :disabled="loading" @change="show(($event.target as HTMLSelectElement).value)">
-          <option v-for="id in data.files" :key="id" :value="id">
-            {{ date(id) }}
-          </option>
-        </select>
-        <button class="link" :disabled="!data.start || loading" @click="show(data.file, Math.max(0, data.start - 60))">
-          ← Раньше
+    <template v-if="row && data && frame">
+      <div class="switch">
+        <button :aria-pressed="!docker" @click="docker = false">
+          Процессы
         </button>
-        <button class="link" :disabled="data.start + rows.length >= data.count || loading" @click="show(data.file, data.start + rows.length + 60)">
-          Позже →
+        <button :aria-pressed="docker" @click="docker = true">
+          Docker
         </button>
-        <select v-if="data.marks.length" aria-label="Метки" :value="-1" @change="show(data.file, Number(($event.target as HTMLSelectElement).value))">
+      </div>
+      <div class="row spread meta">
+        <span>{{ time(rows[0]!.shiftapp_utc) }} – {{ time(rows.at(-1)!.shiftapp_utc) }} · Замеров {{ rows.length }}{{ live && !following ? ' · просмотр, запись продолжается' : '' }}</span>
+        <strong class="profile" :class="{ game: row.game === '1' }">{{ row.game === '1' ? 'Игра' : 'Работа' }}</strong>
+      </div>
+      <Timeline :rows :frames="readings" :cursor :start="data.start" :events :docker :source="pin?.id" @select="select" />
+      <div v-if="pin" class="row track">
+        <i /><strong>{{ source?.title ?? pin.title }}</strong>
+        <span>{{ source ? percent(source.cpu) : docker ? 'нет замера' : 'вне тройки' }}</span>
+        <button v-if="!source && frame.sources.length" class="link" @click="primary">
+          Показать лидера
+        </button>
+      </div>
+      <div v-if="events.length" class="row events">
+        <button
+          v-for="e in highlights" :key="`${e.at}-${e.kind}`"
+          :aria-pressed="e.at === here" @click="pick(e.at)"
+        >
+          {{ time(e.utc) }} · {{ incidentTitle(e) }}
+        </button>
+        <select v-if="events.length > 3" aria-label="Все события" :value="-1" @change="pick(Number(($event.target as HTMLSelectElement).value))">
           <option disabled :value="-1">
-            Метки · {{ data.marks.length }}
+            Все события · {{ events.length }}
           </option>
-          <option v-for="(m, i) in data.marks" :key="m" :value="m">
-            Зависание {{ i + 1 }} · № {{ m + 1 }}
+          <option v-for="(e, i) in events" :key="i" :value="e.at">
+            {{ time(e.utc) }} · {{ incidentTitle(e) }}
           </option>
         </select>
       </div>
-      <template v-if="row">
-        <div class="row tools">
-          <strong>{{ time(row.shiftapp_utc) }} · {{ row.game === '1' ? 'Игра' : 'Работа' }}</strong>
-          <span v-for="s in series" :key="s.color" :style="{ color: `var(--${s.color})` }">{{ s.title }} {{ s.load }}</span>
-          <span v-if="row.mark === '1'" class="flag">Метка зависания</span>
+      <p v-else class="muted">
+        На этом участке нет происшествий.
+      </p>
+      <SourceTable
+        :docker :available="!!data.has_docker" :frame :utc="row.shiftapp_utc"
+        :age="Math.max(0, timestamp(row) - frame.at)" :pinned="pin" @pin="pin = $event"
+      />
+      <div v-if="row.growth" class="warning">
+        <p v-for="note in row.growth.split('|')" :key="note">
+          Проверь память · {{ note }}
+        </p>
+      </div>
+      <details>
+        <summary>Подробности замера · ядра, память и процессы</summary>
+        <div class="row stats">
+          <span>Свободно ОЗУ · {{ memory(mib(row.ram_available_mib)) }}</span>
+          <span>Занято видеопамяти · {{ memory(mib(row.vram_used_mib)) }}</span>
+          <span v-if="row.cpu_temp_c">CPU · {{ row.cpu_temp_c }} °C</span>
+          <span v-if="row.gpu_temp_c">GPU · {{ row.gpu_temp_c }} °C</span>
         </div>
-        <svg :viewBox="`0 0 ${Math.max(1, rows.length - 1)} 100`" preserveAspectRatio="none" @click="point">
-          <path v-for="s in series" :key="s.color" :d="s.path" :stroke="`var(--${s.color})`" />
-          <line v-for="m in data.marks" :key="m" :x1="m - data.start" :x2="m - data.start" y2="100" stroke="var(--amber)" />
-          <line :x1="cursor" :x2="cursor" y2="100" stroke="currentColor" />
-        </svg>
-        <input v-model.number="cursor" type="range" aria-label="Момент записи" min="0" :max="rows.length - 1">
-        <div class="row spread muted">
-          {{ time(rows[0]?.shiftapp_utc) }}
-          <span>Свободно ОЗУ · {{ row.ram_available_mib ?? '—' }} МиБ</span>
-          {{ time(rows.at(-1)?.shiftapp_utc) }}
+        <LoadDetails :data="{ ...row, growth: null }" />
+      </details>
+      <template v-if="delta">
+        <h3>Работа → Игра · {{ time(delta.time) }} · по {{ delta.n }} замеров</h3>
+        <div class="row stats">
+          <span v-for="metric in delta.metrics" :key="metric.label">{{ metric.label }} {{ percent(metric.before) }} → {{ percent(metric.after) }}</span>
         </div>
-        <LoadDetails :data="row" />
-        <template v-if="delta">
-          <h3>Работа → Игра · {{ time(delta.time) }} · по {{ delta.n }} замеров</h3>
-          <div class="row tools">
-            <span v-for="metric in delta.metrics" :key="metric.label">{{ metric.label }} {{ percent(metric.before) }} → {{ percent(metric.after) }}</span>
-          </div>
-          <p v-if="delta.ram.every(n => n !== null)" class="muted">
-            ОЗУ группы · {{ delta.ram[0] }} → {{ delta.ram[1] }} МиБ
-          </p>
-          <p v-if="delta.changed" class="flag">
-            Число процессов изменилось. Сравнивай с учётом состава группы.
-          </p>
-        </template>
-        <p v-else class="muted">
-          Для сравнения начни запись в «Работе» и открой участок с переходом в «Игру». Нужно хотя бы по три замера с каждой стороны.
+        <p v-if="delta.ram.every(n => n !== null)" class="muted">
+          ОЗУ группы · {{ delta.ram[0] }} → {{ delta.ram[1] }} МиБ
+        </p>
+        <p v-if="delta.changed" class="warning">
+          Число процессов изменилось. Сравнивай с учётом состава группы.
         </p>
       </template>
+      <p v-else-if="!live" class="muted">
+        Для сравнения начни запись в «Работе» и открой участок с переходом в «Игру». Нужно хотя бы по три замера с каждой стороны.
+      </p>
     </template>
   </section>
 </template>
 
 <style scoped>
-.past { margin-top:14px; padding:16px 20px; font-size:13px }
-.tools { gap:16px; flex-wrap:wrap; margin:14px 0 }
-select { background:var(--soft); color:var(--wl-text); border:1px solid var(--line); padding:6px 10px; border-radius:7px }
-h3,p { margin-top:12px }
-.flag,[role=alert] { color:var(--amber) }
-svg { width:100%; height:110px; background:repeating-linear-gradient(var(--line) 0 1px,transparent 1px 25%); cursor:crosshair }
-path,line { vector-effect:non-scaling-stroke; stroke-width:1.6; fill:none; pointer-events:none }
-input { width:100%; accent-color:var(--mode) }
+.past { --track:#5bdace; padding:16px 20px; margin-top:14px; font-size:13px; overflow-wrap:anywhere }
+:global(:root[data-wl-theme="legato"] .past) { --track:#006c6c }
+.controls,.file,.events,.stats,.track { flex-wrap:wrap }
+.file,.stats { gap:14px; margin-top:12px }
+.paging { margin:auto; gap:12px }
+.on,.profile { color:var(--work); font-weight:600 }
+.on { color:var(--track) }
+.profile.game { color:var(--game) }
+.profile::before { content:''; display:inline-block; width:7px; height:7px; border-radius:50%; margin-right:6px; background:currentColor }
+.switch { display:grid; grid-template-columns:1fr 1fr; background:var(--soft); padding:3px; border:1px solid var(--line); border-radius:11px; margin:13px 0 10px }
+.switch button { padding:7px; border-radius:8px; color:var(--wl-text-2); font-weight:550; border:1px solid transparent }
+.switch [aria-pressed="true"] { background:var(--wl-bg-raised); color:var(--wl-text); border-color:var(--line); box-shadow:0 1px 3px #0001 }
+.switch button:hover,.events button:hover { background:var(--wl-bg-hover) }
+.meta,p { color:var(--wl-text-2); font-size:12px }
+.track { color:var(--track); min-height:24px; margin-top:5px; font-size:12px }
+.track i { width:14px; border-top:3px solid currentColor }
+.track .link { margin-left:auto; font-size:12px }
+.events { margin-top:8px; gap:6px }
+select,.events button { background:transparent; color:var(--wl-text); border:1px solid var(--wl-border); padding:5px 8px; border-radius:7px; font:inherit; cursor:pointer }
+.events button,.events select { font-size:12px; font-weight:500 }
+select { background:var(--soft); max-width:100% }
+.events select { margin-left:auto; width:150px }
+.events [aria-pressed="true"] { color:var(--track); border-color:var(--track) }
+h3,p { margin-top:10px }
+h3 { font-size:15px }
+.warning,.warning p,[role=alert] { color:var(--amber) }
+details { margin-top:12px; padding-top:11px; border-top:1px solid var(--line) }
+summary { cursor:pointer; font-weight:550 }
+@media (max-width:1000px), (max-height:680px) {
+  .past { padding:12px 15px }
+  .events button:nth-child(3):has(+ select) { display:none }
+}
 </style>
