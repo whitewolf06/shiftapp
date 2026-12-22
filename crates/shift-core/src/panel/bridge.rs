@@ -26,6 +26,7 @@ pub struct Member {
 #[serde(tag = "kind", rename_all = "lowercase", deny_unknown_fields)]
 pub enum Request {
     Status,
+    Outside,
     Agents {
         settings: shift_core::agents::Settings,
     },
@@ -217,7 +218,7 @@ impl crate::App {
         json!({
             "version":env!("CARGO_PKG_VERSION"),
             "watch":s.roots,"automatic":s.automatic,
-            "active":s.active,"busy":self.pending>0,"members":members,
+            "active":s.active,"game_since":s.game_since,"busy":self.pending>0,"members":members,
             "completed":s.completed,"pending_count":s.pending_count,"title":s.title,"error":s.error,
             "light":self.popup.as_ref().is_some_and(Popup::light),"keys":&self.tray.keys[..3], "mark_key":self.tray.keys[3],
             "cpu":cpu,"ram":ram,"total_ram":conn.meters.total_ram(),

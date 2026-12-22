@@ -174,6 +174,16 @@ impl App {
             answer.send(Err("Команда устарела. Проверь режим в трее.".into()));
             return;
         }
+        if matches!(request, Request::Outside) {
+            if !self.state.active || self.pending > 0 || self.diagnostics.status().recording {
+                answer.send(Err("Режим изменился. Проверь состояние записи.".into()));
+            } else {
+                crate::diagnostics::preview(&self.state, self.config.test, move |data| {
+                    answer.send(data)
+                });
+            }
+            return;
+        }
         if let Request::Recent { session, after } = request {
             self.diagnostics
                 .recent(session, after, move |data| answer.send(data));
@@ -259,6 +269,7 @@ impl App {
                 return;
             }
             Request::Servers
+            | Request::Outside
             | Request::Recent { .. }
             | Request::History { .. }
             | Request::ConfirmServer { .. }

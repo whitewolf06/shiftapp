@@ -44,6 +44,8 @@ pub struct State {
     pub roots: BTreeSet<PathBuf>,
     pub automatic: usize,
     pub members: Vec<(u32, u64)>,
+    pub applied: Vec<(u32, u64)>,
+    pub game_since: Option<String>,
     pub pending_count: usize,
     pub title: String,
     pub active: bool,
@@ -53,6 +55,7 @@ pub struct State {
 }
 
 pub struct Session {
+    game_since: Option<String>,
     agents: crate::agent_hub::Hub,
     auto: automation::Auto,
     dir: PathBuf,
@@ -71,6 +74,7 @@ pub struct Session {
 impl Session {
     pub fn open(config: &Config) -> (Self, State) {
         let mut session = Self {
+            game_since: None,
             agents: Default::default(),
             auto: automation::Auto::open(&config.dir, config.test),
             dir: config.dir.clone(),
@@ -154,6 +158,8 @@ impl Session {
             },
             automatic,
             pending_count: self.engine.pending_count(),
+            applied: self.engine.applied_identities(),
+            game_since: self.game_since.clone().filter(|_| self.active()),
             members,
             title,
             active: self.active(),

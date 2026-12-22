@@ -120,6 +120,8 @@ fn main() {
     );
     let game = request(5, json!({"kind":"game"}));
     assert_eq!(game["data"]["diagnostics"]["automatic"], true);
+    assert!(game["data"]["game_since"].is_string());
+    assert!(request(604, json!({"kind":"outside"}))["error"].is_string());
     assert_eq!(
         agents(602, true, "detailed")["data"]["agents"]["log"],
         "detailed"
@@ -133,6 +135,7 @@ fn main() {
         assert!(d["error"].is_null(), "{d}");
         if d["latest"]["group_cpu_pct"].is_number() {
             assert_eq!(d["latest"]["group_alive"], 1);
+            assert!(d["latest"]["outside"].is_string());
             assert!(d["latest"]["ram_available_mib"].is_number());
             assert!(d["bytes"].as_u64().unwrap() > 0);
             sampled = true;
@@ -147,6 +150,13 @@ fn main() {
     let now = &live["data"];
     assert!(now["session"].is_number() && now["has_docker"] == true);
     assert_eq!(now["marks"].as_array().unwrap().len(), 1);
+    assert!(
+        now["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|r| r["outside"].is_string())
+    );
     let offset = now["count"].as_u64().unwrap() - 1;
     let tail = request(
         506,
@@ -183,6 +193,8 @@ fn main() {
     checkpoint(&dir, "game");
     let work = request(7, json!({"kind":"work"}));
     assert_eq!(work["data"]["diagnostics"]["recording"], false);
+    assert!(work["data"]["game_since"].is_null());
+    assert!(request(605, json!({"kind":"outside"}))["error"].is_string());
     assert_eq!(work["data"]["report"][0]["ok"], true);
     assert_eq!(
         agents(604, false, "off")["data"]["agents"]["enabled"],

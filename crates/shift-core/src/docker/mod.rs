@@ -54,6 +54,8 @@ pub(crate) struct Entry {
 pub(crate) struct Status {
     pub items: Vec<Choice>,
     pub pending: usize,
+    #[serde(skip)]
+    pub changes: Vec<Entry>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

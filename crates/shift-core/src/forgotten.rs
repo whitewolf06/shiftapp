@@ -67,7 +67,7 @@ fn age_seconds(now: SystemTime, creation: u64) -> Option<u64> {
     Some(ticks.checked_sub(creation)? / 10_000_000)
 }
 
-fn worktree(root: &Path) -> bool {
+pub(crate) fn worktree(root: &Path) -> bool {
     root.ancestors().skip(1).any(|dir| {
         dir.file_name()
             .is_some_and(|name| name.eq_ignore_ascii_case("worktrees"))

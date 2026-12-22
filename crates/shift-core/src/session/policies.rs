@@ -7,7 +7,7 @@ use std::{
 
 const FILE: &str = "policies-v1.json";
 
-#[derive(Clone, Default, Debug, Deserialize, Serialize)]
+#[derive(Clone, Default, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Rule {
     pub enabled: bool,

@@ -173,7 +173,14 @@ fn parse_info(id: &str, bytes: &[u8]) -> Result<Container, String> {
 }
 
 fn inspect(id: &str) -> Result<Option<Container>, String> {
-    let (status, bytes) = request("GET", &format!("{id}/json"), "")?;
+    inspect_until(id, None)
+}
+
+pub(super) fn inspect_until(
+    id: &str,
+    deadline: Option<Instant>,
+) -> Result<Option<Container>, String> {
+    let (status, bytes) = request_until("GET", &format!("{id}/json"), "", deadline)?;
     match status {
         200 => parse_info(id, &bytes).map(Some),
         404 => Ok(None),

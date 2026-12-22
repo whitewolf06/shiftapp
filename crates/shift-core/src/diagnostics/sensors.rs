@@ -2,6 +2,8 @@
 mod cores;
 mod detail;
 mod leaders;
+mod outside;
+pub(super) use outside::Rules;
 pub(crate) mod snapshot;
 pub(crate) mod wsl;
 
@@ -42,6 +44,7 @@ pub(crate) struct Reading {
     pub cores: Option<String>,
     pub branches: Option<String>,
     pub growth: Option<String>,
+    pub outside: Option<String>,
 }
 
 #[derive(Default)]
@@ -58,7 +61,7 @@ impl Sensors {
         Self::default()
     }
 
-    pub(super) fn sample(&mut self, group: &[Identity]) -> Reading {
+    pub(super) fn sample(&mut self, ctx: &super::Context) -> Reading {
         let mut reading = Reading::default();
         memory(&mut reading);
         reading.cores = self.cores.sample();
@@ -74,7 +77,17 @@ impl Sensors {
         if let Some(processes) = self.buffer.read() {
             self.detail
                 .fill(&mut reading, &processes, &self.ticks, total);
-            reading.processes(&processes, group, active, &mut self.ticks, total);
+            if let Some(rules) = &ctx.rules {
+                reading.outside = outside::report(
+                    &processes,
+                    &self.ticks,
+                    total,
+                    active,
+                    rules,
+                    &mut self.detail,
+                );
+            }
+            reading.processes(&processes, &ctx.members, active, &mut self.ticks, total);
         } else {
             self.ticks.clear();
         }

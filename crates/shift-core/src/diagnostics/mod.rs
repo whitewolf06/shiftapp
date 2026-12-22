@@ -2,6 +2,8 @@
 mod gpu;
 mod history;
 mod incidents;
+mod preview;
+pub(crate) use preview::preview;
 mod recorder;
 mod sensors;
 mod storage;
@@ -41,13 +43,21 @@ pub(crate) struct Status {
 struct Context {
     game: bool,
     members: Vec<(u32, u64)>,
+    rules: Option<Arc<sensors::Rules>>,
 }
 impl From<&State> for Context {
     fn from(s: &State) -> Self {
         Self {
             game: s.active,
             members: s.members.clone(),
+            rules: s.active.then(|| Arc::new(sensors::Rules::from(s))),
         }
+    }
+}
+
+impl Context {
+    fn docker(&self) -> Option<Arc<crate::docker::stats::outside::Rules>> {
+        self.rules.as_ref().map(|rules| rules.docker.clone())
     }
 }
 
@@ -185,6 +195,9 @@ impl Diagnostics {
         if after.closing || (s.automatic && !after.active) {
             self.stop();
         } else if s.recording {
+            if before.active != after.active {
+                self.status.lock().unwrap().latest = None;
+            }
             self.send(Message::Context(after.into()));
         } else if !before.active && after.active && after.error.is_none() && s.auto {
             self.start(after, true);

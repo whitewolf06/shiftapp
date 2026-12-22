@@ -21,6 +21,7 @@ pub(super) struct Sample {
     gpu: GpuReading,
     cpu_temp_c: Option<f32>,
     docker: Option<String>,
+    outside_docker: Option<String>,
     docker_elapsed_ms: Option<u64>,
     mark: u8,
 }
@@ -71,6 +72,7 @@ struct Capture {
     next: Instant,
     gpu: Gpu,
     docker: crate::docker::stats::recording::Feed,
+    last_docker: Option<(Instant, String)>,
     sensors: Sensors,
     recent: super::history::Recent,
     log: Log,
@@ -80,13 +82,15 @@ impl Capture {
     fn begin(dir: &Path, id: u64, context: Context) -> io::Result<Self> {
         let start = Instant::now();
         let log = Log::new(dir)?;
+        let docker = crate::docker::stats::recording::Feed::start(context.docker());
         Ok(Self {
             id,
             context,
             start,
             next: start,
             gpu: Gpu::new(),
-            docker: crate::docker::stats::recording::Feed::start(),
+            docker,
+            last_docker: None,
             sensors: Sensors::new(),
             recent: super::history::Recent::default(),
             log,
@@ -94,13 +98,14 @@ impl Capture {
     }
 
     fn write(&mut self, shared: &Shared, mark: bool) -> io::Result<()> {
-        let (docker_elapsed_ms, docker) = self.docker.take(self.start);
+        let (docker_elapsed_ms, docker, outside_docker) = self.docker.take(self.start);
         let now = Instant::now();
         let mut sample = Sample {
             docker,
+            outside_docker,
             docker_elapsed_ms,
             mark: u8::from(mark),
-            system: self.sensors.sample(&self.context.members),
+            system: self.sensors.sample(&self.context),
             gpu: self.gpu.sample(),
             cpu_temp_c: temperature::cpu_temp_c(),
         };
@@ -113,6 +118,14 @@ impl Capture {
         // The live status is also polled outside Diagnostics. Keep the large
         // container list in the recording, not in every panel status.
         sample.docker = None;
+        // Hold the slower Docker measurement only for live display, never in the CSV.
+        if let Some(value) = &sample.outside_docker {
+            self.last_docker = Some((now, value.clone()));
+        } else if let Some((at, value)) = &self.last_docker
+            && at.elapsed() <= Duration::from_secs(4)
+        {
+            sample.outside_docker = Some(value.clone());
+        }
         if mark {
             self.log.flush()?;
         }
@@ -203,6 +216,12 @@ pub(super) fn listen(dir: PathBuf, rx: Receiver<Message>, shared: Shared) {
             }
             Some(Message::Context(ctx)) => {
                 if let Some(c) = &mut active {
+                    c.docker.update(ctx.docker());
+                    if c.context.game != ctx.game {
+                        c.sensors = Sensors::new();
+                        c.last_docker = None;
+                        shared.lock().unwrap().latest = None;
+                    }
                     c.context = ctx;
                 }
             }
@@ -230,8 +249,13 @@ fn csv_matches_the_header_even_without_sensors() {
     sample.system.foreground_exe = Some("=BAD,cell".into());
     sample.docker = Some("aaaaaaaaaaaa~web-api~web~3.15~90~0".into());
     sample.docker_elapsed_ms = Some(115);
+    sample.system.outside = Some("7~cargo.exe~demo~2.12~90~worktree~1".into());
+    sample.outside_docker = Some("aaaaaaaaaaaa~web-api~web~3.15~90~late~0".into());
     let (header, row) = sample.csv(137, true).unwrap();
     assert!(header.contains("docker_elapsed_ms"));
+    assert!(header.contains("outside_docker"));
+    assert!(row.contains("~worktree~1"));
+    assert!(row.contains("~late~0"));
     assert!(row.contains("aaaaaaaaaaaa~web-api~web~3.15~90~0"));
     assert!(header.contains("gpu_temp_c"));
     assert!(row.contains("Z,137,1,"));

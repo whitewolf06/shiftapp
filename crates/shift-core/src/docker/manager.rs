@@ -33,6 +33,7 @@ impl Manager {
         Status {
             items: self.selected.iter().map(|e| e.choice.clone()).collect(),
             pending: self.pending.len(),
+            changes: self.pending.clone(),
         }
     }
 

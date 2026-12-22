@@ -74,8 +74,10 @@ fn restored_group_keeps_each_original_priority_and_ignores_same_name_sibling() {
     assert_eq!(engine.identities(), members);
     assert_eq!(engine.target(), Some(b.target.pid));
     assert_eq!(b.priority().unwrap(), Priority::AboveNormal);
+    assert!(engine.applied_identities().is_empty());
     engine.game().unwrap();
     engine.game().unwrap();
+    assert_eq!(engine.applied_identities(), members);
     assert_eq!(engine.pending_count(), 2);
     assert_eq!(journal::load(&first.dir).unwrap().len(), 2);
     assert!(engine.select_group(&[identity(&a)]).is_err());
@@ -169,6 +171,7 @@ fn failed_journal_cleanup_does_not_replay_completed_restores() {
         .unwrap();
     assert!(engine.work().is_err());
     assert_eq!(engine.pending_count(), 2);
+    assert!(engine.applied_identities().is_empty());
     assert_eq!(journal::load(&first.dir).unwrap().len(), 2);
     assert_eq!(a.priority().unwrap(), Priority::Normal);
     assert_eq!(b.priority().unwrap(), Priority::Normal);

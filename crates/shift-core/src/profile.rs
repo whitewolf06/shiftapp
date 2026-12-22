@@ -100,6 +100,15 @@ impl Engine {
         self.pending.len()
     }
 
+    /// A selection or a prepared journal entry alone does not prove a change.
+    pub fn applied_identities(&self) -> Vec<(u32, u64)> {
+        self.pending
+            .iter()
+            .filter(|e| e.phase == Phase::Applied && !self.cleanup.contains(&e.target))
+            .map(|e| (e.target.pid, e.target.creation))
+            .collect()
+    }
+
     pub fn target(&self) -> Option<u32> {
         self.selected.first().map(|target| target.pid)
     }

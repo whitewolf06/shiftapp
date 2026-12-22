@@ -1,6 +1,26 @@
 use super::*;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+#[test]
+fn isolated_preview_does_not_start_a_recording() {
+    let folder = Folder::new();
+    let diag = Diagnostics::new(&folder.0);
+    let game = State {
+        active: true,
+        game_since: Some("2026-12-15T00:00:00.000".into()),
+        ..Default::default()
+    };
+    let (tx, rx) = mpsc::channel();
+    preview(&game, true, move |value| tx.send(value).unwrap());
+    let value = rx.recv_timeout(Duration::from_secs(10)).unwrap().unwrap();
+    assert_eq!(value["game_since"], game.game_since.unwrap());
+    assert!(value["outside"].is_string());
+    assert_eq!(value["outside_docker"], "unavailable");
+    assert!(!diag.status().recording);
+    assert_eq!(diag.status().samples, 0);
+    assert_eq!(diag.status().usage.bytes, 0);
+}
+
 struct Folder(PathBuf);
 impl Folder {
     fn new() -> Self {

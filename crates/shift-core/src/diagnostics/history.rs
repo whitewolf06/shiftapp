@@ -32,6 +32,8 @@ const FIELDS: &[&str] = &[
     "node_cpu_pct",
     "cores",
     "top_cpu",
+    "outside",
+    "outside_docker",
     "branches",
     "growth",
 ];

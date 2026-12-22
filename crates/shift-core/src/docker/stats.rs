@@ -1,4 +1,5 @@
 //! On-demand counters. No stream, CLI, timer or writes to container state.
+pub(crate) mod outside;
 pub(crate) mod recording;
 use super::{Container, api};
 use crate::diagnostics::wsl::WslMeter;

@@ -7,7 +7,7 @@ use std::{
 
 #[derive(Default)]
 pub(super) struct Detail {
-    labels: HashMap<Identity, Option<String>>,
+    labels: HashMap<Identity, Option<crate::targets::DiagnosticProject>>,
     memory: HashMap<Identity, VecDeque<(u64, u64)>>,
     start: Option<Instant>,
 }
@@ -171,12 +171,20 @@ impl Detail {
     }
 
     fn project(&mut self, p: &Process<'_>, name: &str) -> String {
+        self.info(p, name)
+            .map(|s| format!(" [{}]", s.label()))
+            .unwrap_or_default()
+    }
+
+    pub(super) fn info(
+        &mut self,
+        p: &Process<'_>,
+        name: &str,
+    ) -> Option<&crate::targets::DiagnosticProject> {
         self.labels
             .entry(p.key)
             .or_insert_with(|| crate::targets::diagnostic_project(p.key.0, p.key.1, name))
             .as_ref()
-            .map(|s| format!(" [{s}]"))
-            .unwrap_or_default()
     }
 }
 

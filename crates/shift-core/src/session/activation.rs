@@ -2,6 +2,14 @@ use super::{Monitor, Session, join};
 
 impl Session {
     pub(super) fn game(&mut self) -> Result<(), String> {
+        if !self.active() {
+            // SAFETY: Windows returns the UTC value by copy. Docker StartedAt is UTC.
+            let t = unsafe { windows::Win32::System::SystemInformation::GetSystemTime() };
+            self.game_since = Some(format!(
+                "{:04}-{:02}-{:02}T{:02}:{:02}:{:02}.{:03}",
+                t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond, t.wMilliseconds
+            ));
+        }
         if self.roots.is_empty() && !self.policies.node.enabled {
             if self.agents.view.enabled()
                 && self.engine.target().is_none()
