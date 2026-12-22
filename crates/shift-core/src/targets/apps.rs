@@ -1,4 +1,5 @@
 //! A directory is never a wildcard. An executable name is only a cheap discovery filter.
+mod desktop;
 mod process;
 use super::{identity, metrics};
 use crate::diagnostics::Snapshot;
@@ -83,7 +84,7 @@ impl Scope {
         }
         path.is_absolute()
             && path.to_str().is_some_and(|s| s.len() <= 2048)
-            && supported(label(path))
+            && (supported(label(path)) || desktop::eligible(path))
             && crate::projects::on_local_drive(path)
             && !path
                 .components()
@@ -95,24 +96,42 @@ impl Scope {
             })
     }
 
-    pub fn catalog(&self) -> Result<Vec<Item>, String> {
+    pub fn catalog(&self, saved: &[Rule]) -> Result<Vec<Item>, String> {
         static BUSY: std::sync::Mutex<()> = std::sync::Mutex::new(());
         let _sample = BUSY
             .try_lock()
             .map_err(|_| "Список приложений уже обновляется.")?;
-        self.inventory(true)
+        self.inventory(true, saved)
     }
 
-    pub fn inventory(&self, measure: bool) -> Result<Vec<Item>, String> {
+    pub fn inventory(&self, measure: bool, saved: &[Rule]) -> Result<Vec<Item>, String> {
         let mut scan = Scanner::default();
+        let mut paths = BTreeSet::new();
+        if self.fixture.is_none() {
+            // A window establishes one exact path. Include background workers at that
+            // path, never a second installation merely sharing the same basename.
+            paths.extend(saved.iter().map(|r| r.path.clone()));
+            let windows = desktop::owners()?;
+            for key in scan.matching(|pid, _| windows.contains(&pid))? {
+                if let Some(h) = scan.open(key, false)
+                    && self.accepts(&h.path)
+                {
+                    paths.insert(h.path);
+                }
+            }
+        }
+        let names: BTreeSet<_> = paths
+            .iter()
+            .map(|p| label(p).to_ascii_lowercase())
+            .collect();
         let filter = |name: &str| match &self.fixture {
             Some(path) => name == label(path),
-            None => supported(name),
+            None => supported(name) || names.contains(&name.to_ascii_lowercase()),
         };
         let mut samples = Vec::new();
         for key in scan.keys(filter)? {
             if let Some(h) = scan.open(key, false)
-                && self.accepts(&h.path)
+                && self.discovered(&h.path, &paths)
                 && let Some(first) = h.sample()
             {
                 samples.push((h, first));
@@ -139,8 +158,13 @@ impl Scope {
             row.eco &= h.eco_supported();
         }
         let mut rows = items.into_values().collect::<Vec<_>>();
-        rows.sort_by(|a, b| b.cpu.total_cmp(&a.cpu));
+        rows.sort_by(|a, b| b.cpu.total_cmp(&a.cpu).then(b.ram.cmp(&a.ram)));
         Ok(rows)
+    }
+
+    fn discovered(&self, path: &Path, paths: &BTreeSet<PathBuf>) -> bool {
+        self.accepts(path)
+            && (self.fixture.is_some() || supported(label(path)) || paths.contains(path))
     }
 }
 
@@ -161,6 +185,9 @@ pub struct Scanner {
 }
 impl Scanner {
     pub fn keys(&mut self, filter: impl Fn(&str) -> bool) -> Result<BTreeSet<Key>, String> {
+        self.matching(|_, name| filter(name))
+    }
+    fn matching(&mut self, filter: impl Fn(u32, &str) -> bool) -> Result<BTreeSet<Key>, String> {
         if self.owner.is_none() {
             self.owner = Some(identity::current()?);
         }
@@ -174,8 +201,8 @@ impl Scanner {
             .filter(|p| {
                 p.session == session
                     && p.key.0 != std::process::id()
-                    && p.name.len() <= 64
-                    && String::from_utf16(p.name).is_ok_and(|s| filter(&s))
+                    && p.name.len() <= 255
+                    && String::from_utf16(p.name).is_ok_and(|s| filter(p.key.0, &s))
             })
             .map(|p| p.key)
             .collect())

@@ -186,7 +186,7 @@ fn eco_roundtrip_if_supported_keeps_priority_intact() {
     let mut m = env.manager();
     let Some(item) = m
         .scope
-        .catalog()
+        .catalog(&[])
         .unwrap()
         .into_iter()
         .find(|i| i.path == env.exe)

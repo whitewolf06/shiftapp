@@ -176,8 +176,9 @@ impl App {
         }
         if matches!(request, Request::AppList) {
             let scope = crate::targets::apps::Scope::new(&self.config.dir, self.config.test);
+            let saved = self.state.apps.rules.clone();
             std::thread::spawn(move || {
-                answer.send(scope.catalog().map(|rows| serde_json::json!(rows)))
+                answer.send(scope.catalog(&saved).map(|rows| serde_json::json!(rows)))
             });
             return;
         }

@@ -93,7 +93,7 @@ impl Manager {
         self.validate(&rules, games)?;
         // Validate new choices against the live inventory, including same-name installations.
         if rules.iter().any(|r| !self.rules.contains(r)) {
-            let live = self.scope.inventory(false)?;
+            let live = self.scope.inventory(false, &self.rules)?;
             for rule in rules.iter().filter(|r| !self.rules.contains(r)) {
                 if !live
                     .iter()

@@ -13,6 +13,7 @@ use std::{
 #[derive(Default)]
 pub(crate) struct Rules {
     applied: BTreeSet<Identity>,
+    apps: BTreeSet<Identity>,
     eco: BTreeSet<Identity>,
     selected: BTreeSet<Identity>,
     roots: BTreeSet<PathBuf>,
@@ -23,6 +24,7 @@ impl From<&State> for Rules {
     fn from(s: &State) -> Self {
         Self {
             applied: s.applied.iter().chain(&s.apps.low).copied().collect(),
+            apps: s.apps.low.iter().copied().collect(),
             eco: s.apps.eco.iter().copied().collect(),
             selected: s.members.iter().copied().collect(),
             roots: s.roots.clone(),
@@ -107,7 +109,7 @@ pub(super) fn report(
             match targets::lowered(p.key, &name, eco) {
                 Some(true) => continue,
                 Some(false) if eco => "eco_changed",
-                Some(false) if targets::apps::supported(&name) => "app_changed",
+                Some(false) if rules.apps.contains(&p.key) => "app_changed",
                 Some(false) => "changed",
                 None => "unknown",
             }
