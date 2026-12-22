@@ -1,4 +1,5 @@
 #![windows_subsystem = "windows"]
+mod panel_apps;
 use serde_json::{Value, json};
 use std::{
     env, fs,
@@ -47,6 +48,7 @@ fn main() {
         serde_json::from_slice(&fs::read(dir.join("fixture.json")).unwrap()).unwrap();
     let id = json!({"pid":fixture["pid"], "creation":fixture["creation"]});
     let start = request(1, json!({"kind":"status"}));
+    panel_apps::select(&dir);
     assert!(start["data"]["page"] == "projects" && start["data"]["members"] == json!([]));
     assert!(start["data"]["active"] == false && start["data"]["busy"] == false);
     assert_eq!(start["data"]["agents"]["enabled"], false);
@@ -119,6 +121,7 @@ fn main() {
         true
     );
     let game = request(5, json!({"kind":"game"}));
+    panel_apps::applied(&dir, &game);
     assert_eq!(game["data"]["diagnostics"]["automatic"], true);
     assert!(game["data"]["game_since"].is_string());
     assert!(request(604, json!({"kind":"outside"}))["error"].is_string());
@@ -134,7 +137,8 @@ fn main() {
         let d = &state["data"]["diagnostics"];
         assert!(d["error"].is_null(), "{d}");
         if d["latest"]["group_cpu_pct"].is_number() {
-            assert_eq!(d["latest"]["group_alive"], 1);
+            // The project and the separately configured app both contribute to group CPU.
+            assert_eq!(d["latest"]["group_alive"], 2);
             assert!(d["latest"]["outside"].is_string());
             assert!(d["latest"]["ram_available_mib"].is_number());
             assert!(d["bytes"].as_u64().unwrap() > 0);
@@ -192,6 +196,7 @@ fn main() {
     assert!(request(6, json!({"kind":"choose","members":[]}))["error"].is_string());
     checkpoint(&dir, "game");
     let work = request(7, json!({"kind":"work"}));
+    assert_eq!(work["data"]["apps"]["pending"], 0);
     assert_eq!(work["data"]["diagnostics"]["recording"], false);
     assert!(work["data"]["game_since"].is_null());
     assert!(request(605, json!({"kind":"outside"}))["error"].is_string());
@@ -272,5 +277,6 @@ fn main() {
         )["error"]
             .is_string()
     );
+    panel_apps::automation(&dir);
     fs::write(dir.join("done"), b"ok").unwrap();
 }

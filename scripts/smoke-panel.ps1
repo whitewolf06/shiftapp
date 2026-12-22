@@ -21,7 +21,7 @@ $library = Get-ChildItem -LiteralPath $deps -Filter 'libserde_json-*.rlib' |
 if (!$library) { throw 'Build shift-core in release mode before compiling the test client.' }
 
 # The production core launches this disposable protocol peer from its own isolated directory.
-# Only the test Node may change priority. The optional Docker probe reads counters
+# Only the test Node and fixture app may change priority. The optional Docker probe reads counters
 # without sending any choice or persisting the user's inventory.
 $source = Join-Path $PSScriptRoot 'lib/panel_fixture.rs'
 $peer = Join-Path $folder 'shift-ui.exe'
@@ -86,9 +86,15 @@ server.listen(0, '127.0.0.1', () => {
 })
 setTimeout(() => process.exit(0), 120000)
 '@)
-$child = $core = $null
+. (Join-Path $PSScriptRoot 'lib/AppFixture.ps1')
+$appImage = Join-Path $state 'shiftapp-fixture.exe'
+$gameImage = Join-Path $state 'shiftapp-game.exe'
+$child = $core = $application = $testGame = $null
 $window = [IntPtr]::Zero
 try {
+    [IO.File]::Copy($copy, $appImage)
+    [IO.File]::Copy($copy, $gameImage)
+    $application = Start-FixtureApp $appImage
     $child = [Diagnostics.Process]::Start($info)
     $null = $child.SafeHandle
     $child.PriorityClass = 'Normal'
@@ -110,11 +116,21 @@ try {
     Send-CoreMessage 0x111 111
     $steps = @('selected','game')
     if ($DockerStats) { $steps += 'counters' }
-    foreach ($step in ($steps + 'navigate' + 'done')) {
+    foreach ($step in ($steps + 'navigate' + 'start-game' + 'stop-game' + 'done')) {
         $null = Wait-TestFile $step
         $expected = if ($step -eq 'game') { 'BelowNormal' } else { 'Normal' }
         $child.Refresh()
         if ($child.HasExited -or $child.PriorityClass -ne $expected) { throw "Wrong priority at $step." }
+        $application.Refresh()
+        $expectedApp = if ($step -in 'game', 'stop-game') { 'BelowNormal' } else { 'Normal' }
+        if ($application.HasExited -or $application.PriorityClass -ne $expectedApp) { throw "Wrong app priority at $step." }
+        if ($step -eq 'start-game') { $testGame = Start-FixtureApp $gameImage }
+        if ($step -eq 'stop-game') {
+            $testGame.Refresh()
+            if ($testGame.HasExited -or $testGame.PriorityClass -ne 'Normal') { throw 'Game priority changed.' }
+            Close-FixtureApp $testGame
+            $testGame = $null
+        }
         if ($step -eq 'counters') {
             $timer = [Diagnostics.Stopwatch]::StartNew()
             $t0 = $core.TotalProcessorTime.TotalMilliseconds
@@ -136,7 +152,7 @@ try {
         test_dir = $state
         fixture_pid = $child.Id
         priority = 'Normal -> BelowNormal -> Normal'
-        verified = 'agent settings, log levels, channel lifetime, projects, PID and creation, port, memory, stale identity, watch, game, live tail, recorded incident, locked group, work, clear, tray navigation, read-only servers'
+        verified = 'agent settings, channel lifetime, projects, application rules, PID and creation, port, memory, stale identity, watch, game, live tail, recorded incident, locked group, work, clear, tray navigation, read-only servers, automatic game and work'
     }
     if ($DockerStats) {
         $report.docker = @{ frames=4; core_cpu_percent=[Math]::Round($cpu,3); core_final_ws_mib=[Math]::Round($ws,2) }
@@ -152,6 +168,11 @@ try {
             $null = $core.WaitForExit(5000)
         }
     } finally {
+        Close-FixtureApp $testGame
+        Close-FixtureApp $application
+        foreach ($image in $gameImage,$appImage) {
+            if (Test-Path -LiteralPath $image) { Remove-Item -LiteralPath $image }
+        }
         foreach ($owned in $core,$child) {
             if ($null -eq $owned) { continue }
             try {
