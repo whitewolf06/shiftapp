@@ -2,6 +2,7 @@
 import { ArrowRight, BriefcaseBusiness, Check, Gamepad2, Gpu } from '@lucide/vue'
 import { WlSegmented } from 'legato-ui'
 import { computed, ref } from 'vue'
+import Background from './Background.vue'
 import Graph from './Graph.vue'
 import { busy, current, game, hasRules, inventoryError, navigate, policies, run, selected, watched } from './model'
 import { percent, processes } from './selection'
@@ -118,6 +119,7 @@ function toggle() {
     >
       Проверь память · {{ current.diagnostics.latest.growth.split('|')[0] }} →
     </button>
+    <Background v-if="game" :key="current?.game_since ?? 'game'" />
     <details v-if="current?.report?.length" class="results surface">
       <summary>
         Результаты переключения · {{ current.report.length }}

@@ -31,6 +31,10 @@ watch(opened, async focus => {
   if (focus === null)
     return
   filter.value = 'all'
+  if (focus.startsWith('search:')) {
+    query.value = focus.slice(7)
+    return
+  }
   query.value = ''
   await nextTick()
   document.querySelector('.expanded')?.scrollIntoView({ block: 'nearest' })

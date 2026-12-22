@@ -3,9 +3,11 @@ import type { Source } from './diagnosticSources'
 import { ChevronLeft, ChevronRight, Radio } from '@lucide/vue'
 import { WlButton } from 'legato-ui'
 import { computed, ref, shallowRef, watch } from 'vue'
+import Background from './Background.vue'
 import { frames, memory, mib } from './diagnosticSources'
 import { compare, timestamp } from './history'
 import LoadDetails from './LoadDetails.vue'
+import { fromHistory } from './outside'
 import { percent } from './selection'
 import SourceTable from './SourceTable.vue'
 import { incidentTitle, time } from './timeline'
@@ -26,6 +28,7 @@ const highlights = computed(() => {
   return nearby.slice(0, 3).sort((a, b) => a.at - b.at)
 })
 const delta = computed(() => compare(rows.value, cursor.value))
+const outside = computed(() => fromHistory(rows.value, cursor.value))
 const date = (id: string) => new Date(Number(id.slice(0, -6))).toLocaleString('ru-RU')
 
 function primary() {
@@ -135,6 +138,7 @@ function page(offset: number) {
       <p v-else class="muted">
         На этом участке нет происшествий.
       </p>
+      <Background v-if="outside" :archive="outside" />
       <SourceTable
         :docker :available="!!data.has_docker" :frame :utc="row.shiftapp_utc"
         :age="Math.max(0, timestamp(row) - frame.at)" :pinned="pin" @pin="pin = $event"

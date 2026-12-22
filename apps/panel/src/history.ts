@@ -1,6 +1,8 @@
 import { bridge } from './client'
 
 export interface Details {
+  outside?: string | null
+  outside_docker?: string | null
   cores?: string | null
   top_cpu?: string | null
   growth?: string | null

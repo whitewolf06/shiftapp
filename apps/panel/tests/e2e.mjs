@@ -75,6 +75,17 @@ async function verifyPanel() {
     await expect(page.locator('html')).toHaveAttribute('data-mode', 'game')
     await expect(page.getByTestId('work')).toBeEnabled()
     await capture('game')
+    await button('Проверить фон').click()
+    const outside = page.locator('.outside')
+    await expect(outside).toContainText('Отдельная рабочая копия')
+    await expect(outside).toContainText('Запущен после перехода')
+    await expect(outside).toContainText('14,7%')
+    assert.equal(await page.evaluate(() => window.fixture.state.diagnostics.recording), false)
+    await outside.scrollIntoViewIfNeeded()
+    await capture('background')
+    await button('Найти whiteui в проектах').click()
+    await expect(page.getByRole('textbox', { name: 'Поиск по проектам' })).toHaveValue('whiteui')
+    await page.getByTestId('overview').click()
     // A build was picked up while the overview was open. Opening Projects should
     // refresh its inventory without the user having to request a new sample.
     await page.evaluate(() => {

@@ -62,7 +62,7 @@ export function navigate(next: Page, focus: string | null = null) {
     reset()
   opened.value = focus
   page.value = next
-  if (next === 'projects' && projectsDirty)
+  if (next === 'projects' && (projectsDirty || focus?.startsWith('search:')))
     void refresh()
 }
 

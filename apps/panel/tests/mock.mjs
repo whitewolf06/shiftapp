@@ -1,5 +1,7 @@
 // This module is only injected into the browser test context. It never ships in dist.
 export function installTestClient(version) {
+  const outside = '721~cargo.exe~whiteui~14.70~915~worktree~1|815~game.exe~~20.40~4070~foreground~0'
+  const outsideDocker = 'ff391e4090ab~storefront-worker-1~storefront~3.70~128~late~0'
   const member = (pid, port, cpu, ram, bytes, name = 'node.exe', eligible = true) => ({
     name, pid, creation: `13345678901234${ pid}`, parent_pid: 1234, cpu_percent: cpu, eligible,
     working_set: ram * 1e6, private_bytes: bytes * 1e6, ports: port ? [port] : [],
@@ -25,6 +27,7 @@ export function installTestClient(version) {
       wsl_cpu_pct: 16.3, wsl_ws_mib: 2276, group_cpu_pct: 1.1, group_ws_mib: 783,
       growth: '8124 node.exe [whiteui] · 4096 МиБ · большой объём', cores: '43|99|33|28',
       foreground_cpu_pct: 34.9, foreground_ws_mib: 10024,
+      outside, outside_docker: outsideDocker,
     }
   }
   const state = {
@@ -141,6 +144,8 @@ export function installTestClient(version) {
         }
         if (kind === 'mark')
           diagnostics.marks = (diagnostics.marks || 0) + 1
+        if (kind === 'outside')
+          return { game_since: state.game_since, outside, outside_docker: outsideDocker }
         if (kind === 'history' || kind === 'recent') {
           const file = '01797582720000000000'
           const older = '01797582000000000000'
@@ -157,6 +162,7 @@ export function installTestClient(version) {
             const usage = game ? 5 + 2 * Math.sin(i) : 19 + Math.sin(i * .41) * 5 + 24 * peak
             const row = {
               shiftapp_utc: utc(i), elapsed_ms: String(i * 1000), game: game ? '1' : '0',
+              ...(game ? { outside, outside_docker: outsideDocker } : {}),
               mark: i === 80 ? '1' : '0', group_cpu_pct: game ? '10' : '34', group_ws_mib: game ? '930' : '984',
               ram_available_mib: String(Math.round(11776 + 500 * Math.cos(i / 20))), ram_total_mib: '65536',
               gpu_pct: String(Math.round((game ? 75 : 21) + Math.cos(i / 8) * 6 + Math.sin(i) * 3)),
@@ -203,6 +209,7 @@ export function installTestClient(version) {
         }
         if (kind === 'game' || kind === 'work') {
           state.active = kind === 'game'
+          state.game_since = state.active ? '2026-12-15T00:00:00.000' : null
           state.pending_count = state.active ? state.members.length : 0
           state.docker.pending = !state.active ? 0 : state.policies.docker.enabled
             ? containers.filter(c => c.running && !c.paused && !state.policies.docker.except.includes(c.name)).length

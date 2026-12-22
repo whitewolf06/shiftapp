@@ -11,7 +11,7 @@ import { available, bounds, displayLimit, matches, problem, samePlan, suggested,
 import DockerGroup from './DockerGroup.vue'
 import DockerSummary from './DockerSummary.vue'
 import GameRule from './GameRule.vue'
-import { busy, current, except, game, policies, run } from './model'
+import { busy, current, except, game, opened, policies, run } from './model'
 import { memory, percent } from './selection'
 
 const containers = shallowRef<Container[]>([])
@@ -19,7 +19,7 @@ const rule = computed(() => policies.value?.docker)
 const auto = computed(() => rule.value?.enabled)
 const kept = (name: string) => rule.value?.except.includes(name)
 const count = computed(() => containers.value.filter(c => available(c) && !kept(c.name)).length)
-const query = ref('')
+const query = ref(opened.value?.startsWith('search:') ? opened.value.slice(7) : '')
 const loading = ref(false)
 const failure = ref('')
 const ready = ref(false)
