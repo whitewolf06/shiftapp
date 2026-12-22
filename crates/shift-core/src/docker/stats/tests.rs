@@ -13,7 +13,7 @@ fn row() -> Container {
     }
 }
 
-fn samples(at: Instant, total: u64, used: u64) -> Samples {
+pub(super) fn samples(at: Instant, total: u64, used: u64) -> Samples {
     let data = serde_json::json!({
         "id": row().id,
         "cpu_stats": {
@@ -63,7 +63,7 @@ fn invalid_or_missed_intervals_never_reuse_previous_values() {
 
 #[test]
 fn a_missed_deadline_never_publishes_a_stale_sample() {
-    assert!(read(&[row()], Instant::now()).is_err());
+    assert!(read(&[&row().id], Instant::now()).is_err());
 }
 
 #[test]

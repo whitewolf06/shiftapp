@@ -1,4 +1,5 @@
 //! On-demand counters. No stream, CLI, timer or writes to container state.
+pub(crate) mod recording;
 use super::{Container, api};
 use crate::diagnostics::wsl::WslMeter;
 use serde::{Deserialize, Serialize};
@@ -112,26 +113,24 @@ fn parse(id: &str, bytes: &[u8]) -> Option<Sample> {
 
 type Samples = HashMap<String, (Sample, Instant)>;
 
-fn read(list: &[Container], deadline: Instant) -> Result<Samples, String> {
+fn read(ids: &[&str], deadline: Instant) -> Result<Samples, String> {
     let next = AtomicUsize::new(0);
     let mut samples = HashMap::new();
     let worker = || {
         let mut results = Vec::new();
         while Instant::now() < deadline {
-            let Some(c) = list.get(next.fetch_add(1, Ordering::Relaxed)) else {
+            let Some(&id) = ids.get(next.fetch_add(1, Ordering::Relaxed)) else {
                 break;
             };
-            if c.running
-                && let Some(s) = api::counters(&c.id, deadline).and_then(|b| parse(&c.id, &b))
-            {
-                results.push((c.id.clone(), (s, Instant::now())));
+            if let Some(s) = api::counters(id, deadline).and_then(|b| parse(id, &b)) {
+                results.push((id.to_owned(), (s, Instant::now())));
             }
         }
         results
     };
     thread::scope(|scope| -> Result<(), String> {
         let mut jobs = Vec::new();
-        for _ in 0..list.len().min(6) {
+        for _ in 0..ids.len().min(6) {
             jobs.push(
                 thread::Builder::new()
                     .spawn_scoped(scope, worker)
@@ -153,7 +152,12 @@ impl Monitor {
     pub(crate) fn sample<'a>(&mut self, list: &'a [Container]) -> Result<Frame<'a>, String> {
         // Never report the old total if containers appeared, stopped or paused elsewhere.
         let deadline = Instant::now() + Duration::from_secs(3);
-        let samples = match api::check_members(list).and_then(|()| read(list, deadline)) {
+        let ids = list
+            .iter()
+            .filter(|c| c.running)
+            .map(|c| c.id.as_str())
+            .collect::<Vec<_>>();
+        let samples = match api::check_members(list).and_then(|()| read(&ids, deadline)) {
             Ok(result) => result,
             Err(reason) => {
                 *self = Self::default();

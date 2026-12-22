@@ -43,12 +43,12 @@ struct Id {
 }
 
 #[derive(Deserialize)]
-struct Summary {
-    #[serde(rename = "Id")]
-    id: String,
-    #[serde(rename = "State")]
-    state: String,
-    #[serde(rename = "Labels")]
+#[serde(rename_all = "PascalCase")]
+pub(super) struct Summary {
+    pub id: String,
+    pub state: String,
+    #[serde(default)]
+    pub names: Vec<String>,
     labels: Option<Labels>,
 }
 
@@ -58,8 +58,24 @@ struct Labels {
     project: Option<String>,
 }
 
-fn summaries() -> Result<Vec<Summary>, String> {
-    let (status, body) = request("GET", "json?all=0", "")?;
+pub(super) fn safe_label(s: &str) -> bool {
+    !s.is_empty()
+        && s.bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"_-.".contains(&b))
+}
+
+impl Summary {
+    pub fn project(&self) -> Option<&str> {
+        self.labels
+            .as_ref()?
+            .project
+            .as_deref()
+            .filter(|s| s.len() <= 128 && safe_label(s))
+    }
+}
+
+pub(super) fn summaries(limit: Option<Instant>) -> Result<Vec<Summary>, String> {
+    let (status, body) = request_until("GET", "json?all=0", "", limit)?;
     if status != 200 {
         return Err(FAILED.into());
     }
@@ -67,7 +83,7 @@ fn summaries() -> Result<Vec<Summary>, String> {
 }
 
 pub(super) fn inventory() -> Result<Vec<Listed>, String> {
-    let rows = summaries()?;
+    let rows = summaries(None)?;
     let ids = rows.iter().map(|r| r.id.clone()).collect::<Vec<_>>();
     let mut result = Desktop.inspect(&ids)?;
     result.sort_by(|a, b| a.name.cmp(&b.name));
@@ -77,21 +93,15 @@ pub(super) fn inventory() -> Result<Vec<Listed>, String> {
             let project = rows
                 .iter()
                 .find(|r| r.id == container.id)
-                .and_then(|r| r.labels.as_ref()?.project.as_ref())
-                .filter(|s| {
-                    !s.is_empty()
-                        && s.len() <= 128
-                        && s.bytes()
-                            .all(|b| b.is_ascii_alphanumeric() || b"_-.".contains(&b))
-                })
-                .cloned();
+                .and_then(Summary::project)
+                .map(str::to_owned);
             Listed { container, project }
         })
         .collect())
 }
 
 pub(super) fn check_members(list: &[Container]) -> Result<(), String> {
-    let rows = summaries()?;
+    let rows = summaries(None)?;
     if list.len() != rows.len()
         || !list.iter().all(|c| {
             rows.iter().any(|r| {
@@ -147,13 +157,7 @@ fn parse_info(id: &str, bytes: &[u8]) -> Result<Container, String> {
     let Some(name) = dto.name.strip_prefix('/') else {
         return Err(INVALID.into());
     };
-    if id != dto.id
-        || dto.state.started_at.is_empty()
-        || name.is_empty()
-        || !name
-            .bytes()
-            .all(|c| c.is_ascii_alphanumeric() || b"_.-".contains(&c))
-    {
+    if id != dto.id || dto.state.started_at.is_empty() || !safe_label(name) {
         return Err(INVALID.into());
     }
     Ok(Container {

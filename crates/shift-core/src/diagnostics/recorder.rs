@@ -20,6 +20,8 @@ pub(super) struct Sample {
     #[serde(flatten)]
     gpu: GpuReading,
     cpu_temp_c: Option<f32>,
+    docker: Option<String>,
+    docker_elapsed_ms: Option<u64>,
     mark: u8,
 }
 
@@ -68,6 +70,7 @@ struct Capture {
     start: Instant,
     next: Instant,
     gpu: Gpu,
+    docker: crate::docker::stats::recording::Feed,
     sensors: Sensors,
     log: Log,
 }
@@ -82,14 +85,18 @@ impl Capture {
             start,
             next: start,
             gpu: Gpu::new(),
+            docker: crate::docker::stats::recording::Feed::start(),
             sensors: Sensors::new(),
             log,
         })
     }
 
     fn write(&mut self, shared: &Shared, mark: bool) -> io::Result<()> {
+        let (docker_elapsed_ms, docker) = self.docker.take(self.start);
         let now = Instant::now();
-        let sample = Sample {
+        let mut sample = Sample {
+            docker,
+            docker_elapsed_ms,
             mark: u8::from(mark),
             system: self.sensors.sample(&self.context.members),
             gpu: self.gpu.sample(),
@@ -100,6 +107,9 @@ impl Capture {
             self.context.game,
         )?;
         let usage = self.log.append(&header, &row)?;
+        // The live status is also polled outside Diagnostics. Keep the large
+        // container list in the recording, not in every panel status.
+        sample.docker = None;
         if mark {
             self.log.flush()?;
         }
@@ -207,7 +217,11 @@ pub(super) fn listen(dir: PathBuf, rx: Receiver<Message>, shared: Shared) {
 fn csv_matches_the_header_even_without_sensors() {
     let mut sample = Sample::default();
     sample.system.foreground_exe = Some("=BAD,cell".into());
+    sample.docker = Some("aaaaaaaaaaaa~web-api~web~3.15~90~0".into());
+    sample.docker_elapsed_ms = Some(115);
     let (header, row) = sample.csv(137, true).unwrap();
+    assert!(header.contains("docker_elapsed_ms"));
+    assert!(row.contains("aaaaaaaaaaaa~web-api~web~3.15~90~0"));
     assert!(header.contains("gpu_temp_c"));
     assert!(row.contains("Z,137,1,"));
     assert_eq!(header.split(',').count(), row.split(',').count());

@@ -10,6 +10,9 @@ use std::{
 const WINDOW: usize = 121;
 const FIELDS: &[&str] = &[
     "shiftapp_utc",
+    "elapsed_ms",
+    "docker",
+    "docker_elapsed_ms",
     "game",
     "mark",
     "cpu_pct",
@@ -18,6 +21,11 @@ const FIELDS: &[&str] = &[
     "group_alive",
     "group_ws_mib",
     "ram_available_mib",
+    "ram_total_mib",
+    "vram_used_mib",
+    "vram_total_mib",
+    "cpu_temp_c",
+    "gpu_temp_c",
     "wsl_cpu_pct",
     "node_cpu_pct",
     "cores",
@@ -76,7 +84,7 @@ fn window(text: &str, at: Option<usize>) -> io::Result<Value> {
         .collect();
     let flag = names.iter().position(|n| *n == "mark");
     let valid =
-        lines.filter(|s| s.len() >= 24 && s.len() <= 16384 && s.as_bytes().get(10) == Some(&b'T'));
+        lines.filter(|s| s.len() >= 24 && s.len() <= 65536 && s.as_bytes().get(10) == Some(&b'T'));
     let mut marks = std::collections::VecDeque::new();
     let mut count = 0;
     for row in valid.clone() {

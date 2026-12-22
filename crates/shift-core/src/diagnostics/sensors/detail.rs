@@ -143,7 +143,9 @@ impl Detail {
             };
             let hot = index[&b.pid];
             let mut route = Vec::new();
-            for p in chain(hot, &index) {
+            let path = chain(hot, &index);
+            let root = path[0].key;
+            for p in path {
                 let name = safe_name(p.name).unwrap_or_else(|| "PID".into());
                 let label = if Some(p.session) == session {
                     self.project(p, &name)
@@ -155,10 +157,12 @@ impl Detail {
             let started = (hot.key.1 / 10_000).saturating_sub(11_644_473_600_000);
             // The number is the hot process start time. The counters cover the whole branch.
             lines.push(format!(
-                "{started}~{}~{cpu:.2}~{}~{}",
+                "{started}~{}~{cpu:.2}~{}~{}~{}-{}",
                 route.join(" → "),
                 b.private / MIB,
-                b.count
+                b.count,
+                root.0,
+                root.1
             ));
         }
         if !lines.is_empty() {
