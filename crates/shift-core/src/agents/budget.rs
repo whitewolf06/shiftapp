@@ -18,6 +18,7 @@ pub struct Load {
 #[derive(Default)]
 pub struct Budget {
     pub game: bool,
+    pressure: bool,
     entries: Vec<Entry>,
 }
 
@@ -46,6 +47,16 @@ impl Entry {
 }
 
 impl Budget {
+    pub fn clear(&mut self) {
+        self.entries.clear();
+    }
+
+    pub fn protect(&mut self, active: bool) -> (usize, usize) {
+        self.pressure = active;
+        self.entries.retain(|e| e.until > Instant::now());
+        (0, 0)
+    }
+
     pub fn rows(&self, now: Instant) -> Vec<Value> {
         self.entries
             .iter()
@@ -121,8 +132,9 @@ impl Budget {
             }
             if old.workers > 0 {
                 // Replaying a request must not authorise a fresh launch after entering game.
-                if self.game && task.operation != Operation::Check {
-                    return Ok(json!({"decision":"defer","job":task.job,"reason":"game",
+                if (self.game || self.pressure) && task.operation != Operation::Check {
+                    let reason = if self.pressure { "overload" } else { "game" };
+                    return Ok(json!({"decision":"defer","job":task.job,"reason":reason,
                         "workers":0,"lease_seconds":0,"existing_reservation":true}));
                 }
                 return Ok(old.response(now));
@@ -130,7 +142,9 @@ impl Budget {
             self.entries.remove(i);
         }
         let active = self.entries.iter().filter(|e| e.workers > 0).count();
-        let (workers, reason) = if self.game && task.operation != Operation::Check {
+        let (workers, reason) = if self.pressure && task.operation != Operation::Check {
+            (0, "overload")
+        } else if self.game && task.operation != Operation::Check {
             (0, "game")
         } else if active >= MAX_ACTIVE {
             (0, "capacity")

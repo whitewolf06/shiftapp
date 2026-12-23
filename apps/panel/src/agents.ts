@@ -1,3 +1,6 @@
+import type { Guard } from './guard'
+import { validGuard } from './guard'
+
 export const operations = {
   check: 'Быстрая проверка',
   test: 'Тесты',
@@ -9,6 +12,7 @@ export const reasons = {
   cpu: 'Высокая загрузка CPU',
   ram: 'Мало свободной памяти',
   capacity: 'Все места заняты',
+  overload: 'Защита от перегрузки',
   unavailable: 'Нет замера нагрузки',
   game: 'Включена «Игра»',
   fits: 'Ресурсов достаточно',
@@ -21,6 +25,8 @@ export interface AgentSettings {
 }
 
 export interface AgentJob {
+  managed?: boolean
+  limited?: boolean
   job: string
   agent: string
   project: string
@@ -32,6 +38,7 @@ export interface AgentJob {
   lease_seconds: number
 }
 export interface AgentState extends AgentSettings {
+  guard?: Guard
   log_error: boolean
   rows: AgentJob[]
   executable: string | null
@@ -41,10 +48,12 @@ export function validAgents(x: unknown): x is AgentState {
     return false
   const s = x as Partial<AgentState>
   return typeof s.enabled === 'boolean' && typeof s.log_error === 'boolean'
+    && (s.guard === undefined || validGuard(s.guard))
     && (s.executable === null || typeof s.executable === 'string')
     && (s.log === 'off' || s.log === 'brief' || s.log === 'detailed')
     && Array.isArray(s.rows) && s.rows.length <= 64 && s.rows.every(row =>
       !!row && typeof row === 'object' && [row.job, row.project, row.agent].every(v => typeof v === 'string' && v.length > 0 && v.length <= 64)
+      && [row.managed, row.limited].every(v => v === undefined || typeof v === 'boolean')
       && typeof row.operation === 'string' && Object.hasOwn(operations, row.operation)
       && typeof row.reason === 'string' && Object.hasOwn(reasons, row.reason)
       && ['allow', 'limit', 'defer'].includes(row.decision)

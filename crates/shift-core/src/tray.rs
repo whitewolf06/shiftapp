@@ -115,6 +115,18 @@ impl Tray {
             matches!(code, WM_LBUTTONUP | WM_RBUTTONUP)
         }
     }
+    pub fn warn(&self, text: &str) {
+        let mut data = self.data();
+        data.uFlags = NIF_INFO;
+        data.dwInfoFlags = NIIF_WARNING;
+        copy_text(&mut data.szInfoTitle, "ShiftApp · Перегрузка");
+        copy_text(&mut data.szInfo, text);
+        // SAFETY: the owner and notification icon belong to this UI thread.
+        unsafe {
+            let _ = Shell_NotifyIconW(NIM_MODIFY, &data);
+        }
+    }
+
     pub fn update(&mut self, state: &State, pending: bool, notify: bool) {
         let mut data = self.data();
         data.hIcon = self.icons.get(state.active);

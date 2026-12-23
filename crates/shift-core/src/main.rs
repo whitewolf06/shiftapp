@@ -6,6 +6,7 @@ mod config;
 mod diagnostics;
 mod docker;
 mod forgotten;
+mod guard;
 mod icons;
 mod menu;
 mod panel;
@@ -97,6 +98,7 @@ fn run(config: Config) -> Result<(), String> {
     }
     let window = window::Window::create()?;
     let tray = Tray::register(window.0, config.test_shift)?;
+    let _guard = guard::start(state.agents.clone(), &config.dir, window.0.0 as isize)?;
     let worker = Worker::start(session, window.0.0 as isize)?;
     let popup = Popup::create(window.0, &config);
     let mut app = App {
@@ -211,6 +213,13 @@ impl App {
             window::EXPLORER => {
                 self.tray.install()?;
                 self.refresh()?;
+            }
+            window::PRESSURE => {
+                if let Some(text) = self.state.agents.notice()
+                    && !self.config.test
+                {
+                    self.tray.warn(&text);
+                }
             }
             window::UI_REQUEST => self.ui_request(),
             window::PANEL_ACTION => self.panel_action()?,

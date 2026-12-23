@@ -2,6 +2,7 @@
 mod journal;
 #[cfg(test)]
 mod tests;
+use crate::guard::{Events, Guard, Sample};
 use crate::popup::Meters;
 use serde_json::{Value, json};
 use shift_core::agents::{Budget, Command, Load, Packet, Settings, channel::Server};
@@ -16,6 +17,7 @@ use std::{
 struct Live {
     settings: Settings,
     budget: Budget,
+    guard: Guard,
     error: bool,
 }
 
@@ -23,6 +25,23 @@ struct Live {
 pub struct Dashboard(Arc<Mutex<Live>>);
 
 impl Dashboard {
+    pub fn guard_update(&self, sample: Sample, now: u64) -> bool {
+        let mut live = self.lock();
+        let Live { guard, budget, .. } = &mut *live;
+        guard.update(sample, budget, now)
+    }
+    pub fn guard_restore(&self, rows: Events) {
+        self.lock().guard.rows = rows;
+    }
+    pub fn guard_events(&self) -> Events {
+        self.lock().guard.rows.clone()
+    }
+    pub fn guard_io(&self, error: bool) {
+        self.lock().guard.error = error;
+    }
+    pub fn notice(&self) -> Option<String> {
+        self.lock().guard.notice.take()
+    }
     fn lock(&self) -> MutexGuard<'_, Live> {
         self.0.lock().unwrap_or_else(|e| e.into_inner())
     }
@@ -36,7 +55,7 @@ impl Dashboard {
             .map(|f| f.with_file_name("shift-mcp.exe"));
         json!({"enabled":live.settings.enabled,"log":live.settings.log,
             "log_error":live.error,"rows":live.budget.rows(Instant::now()),
-            "executable":exe})
+            "guard":live.guard.snapshot(8), "executable":exe})
     }
 }
 
@@ -53,9 +72,10 @@ impl Hub {
     }
     pub fn configure(&mut self, dir: &Path, cfg: Settings) -> Result<(), String> {
         if !cfg.enabled {
-            self.view.lock().settings.enabled = false;
+            let mut live = self.view.lock();
+            live.settings.enabled = false;
             self.server = None;
-            self.view = Dashboard::default();
+            live.budget.clear();
         } else if self.server.is_none() {
             let mut worker = Worker {
                 dashboard: self.view.clone(),
@@ -117,7 +137,10 @@ impl Worker {
                 return json!({"error":"disabled"});
             }
             match live.budget.handle(&p, load, Instant::now()) {
-                Ok(reply) => (live.settings.log, reply),
+                Ok(mut reply) => {
+                    reply["guard"] = live.guard.snapshot(2);
+                    (live.settings.log, reply)
+                }
                 Err(e) => return json!({"error":e}),
             }
         };
