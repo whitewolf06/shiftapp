@@ -28,22 +28,30 @@ export async function checkAgents(page, capture) {
   await page.evaluate(() => {
     const state = window.fixture.state.agents
     const sample = { cpu: 83, free_mib: 5180, disk: { busy: 99, read_ms: 74, write_ms: 54, queue: 3.8 } }
-    const incident = { at_ms: new Date(2026, 11, 22, 18, 32, 10).getTime(), game: false, cause: 'disk', outcome: 'active', end_ms: null, limited: 1, failed: 0, sample }
+    const incident = { at_ms: new Date(2026, 11, 22, 18, 32, 10).getTime(), game: false, cause: 'combined', outcome: 'active', end_ms: null, limited: 1, failed: 0, sample }
     window.fixture.normalGuard = state.guard
-    state.guard = { active: 'disk', log_error: false, sample, incidents: [incident] }
+    Object.assign(incident, { stage: 'limited', points: 3, signals: [false, false, true, true] })
+    sample.lag_ms = 712
+    state.guard = { ...state.guard, active: 'combined', stage: 'limited', sample, incidents: [incident] }
+    window.fixture.trace = [-2000, 0, 2000].map((t, i) => ({ at_ms: incident.at_ms + t, sample: i === 1 ? sample : { cpu: i === 0 ? 63 : 45, free_mib: 5400, disk: null, lag_ms: 20 } }))
     Object.assign(state.rows[0], { managed: true, limited: true })
     state.rows[1].reason = 'overload'
   })
   const guard = page.getByTestId('guard')
-  await expect(guard).toContainText('Перегрузка · Диск C:')
+  await expect(guard).toContainText('Перегрузка · Несколько признаков')
+  await expect(guard).toContainText('До 5% CPU на группу')
   await expect(guard).toContainText('74 мс')
   await expect(page.getByText('Временно ограничен CPU')).toBeVisible()
   await guard.locator('summary').click()
   await expect(guard.locator('article')).toContainText('Групп с лимитом CPU на пике · 1')
+  await guard.getByRole('button', { name: /Замеры до и после/ }).click()
+  await expect(guard.locator('tbody tr')).toHaveCount(3)
+  await expect(guard.locator('tr.focus')).toContainText('712')
   await capture('overload')
   await page.evaluate(() => {
     const protection = window.fixture.state.agents.guard
     protection.active = null
+    protection.stage = null
     protection.sample = { cpu: 14, free_mib: 10480, disk: null }
     const event = protection.incidents[0]
     Object.assign(event, { outcome: 'recovered', end_ms: event.at_ms + 14000 })
@@ -72,6 +80,16 @@ export async function checkAgentsOnly(page) {
   await page.getByTestId('overview').click()
   await page.getByTestId('game').click()
   await expect(page.getByTestId('game')).toHaveAttribute('aria-pressed', 'true')
+  await page.getByTestId('automation').click()
+  const panel = page.getByTestId('protection')
+  await panel.getByText('Выкл.', { exact: true }).click()
+  await expect(panel).toContainText('Снизить нагрузку можно вручную')
+  await panel.getByRole('button', { name: 'Снизить нагрузку' }).click()
+  await panel.getByRole('button', { name: 'Снять лимит' }).click()
+  await expect(panel.getByRole('button', { name: 'Снизить нагрузку' })).toBeVisible()
+  await panel.getByText('Авто', { exact: true }).click()
+  await expect(panel).toContainText('снизим нагрузку и покажем результат')
+  await page.getByTestId('overview').click()
   await page.getByTestId('work').click()
   await expect(page.getByTestId('work')).toHaveAttribute('aria-pressed', 'true')
   await page.getByTestId('agents').click()

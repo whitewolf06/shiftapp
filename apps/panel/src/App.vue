@@ -172,6 +172,11 @@ onUnmounted(() => {
       Можно переключать режимы, даже когда панель закрыта.
     </p>
     <div class="row spread hotkey">
+      Аварийный сброс
+      <kbd v-if="current?.agents?.guard?.key_registered">Ctrl + Alt + Shift + Del</kbd>
+      <span v-else class="muted">{{ current?.agents?.guard?.settings?.hotkey === false ? 'Выключено' : 'Недоступно' }}</span>
+    </div>
+    <div class="row spread hotkey">
       Отметить зависание при записи
       <kbd v-if="current?.mark_key">Ctrl + Alt + F8</kbd>
       <span v-else class="muted">Недоступно</span>

@@ -1,6 +1,7 @@
 import type { AgentSettings, AgentState } from './agents'
 import type { ApplicationAction, ApplicationState } from './applications'
 import type { DriveValues } from './drive'
+import type { ProtectionAction } from './guard'
 import type { Policies, PolicyAction } from './policies'
 import type { Automation, Settings } from './rules'
 import { validAgents } from './agents'
@@ -149,6 +150,8 @@ interface DesktopWindow {
 }
 
 type Request =
+  | ProtectionAction
+  | { kind: 'trace', at_ms: number }
   | ApplicationAction
   | { kind: 'agents', settings: AgentSettings }
   | Settings | PolicyAction

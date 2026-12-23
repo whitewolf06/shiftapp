@@ -2,7 +2,9 @@
 import type { Guard, Reading } from './guard'
 import { Activity, ChevronDown, ShieldAlert, ShieldCheck } from '@lucide/vue'
 import { computed } from 'vue'
-import { causes, outcomes } from './guard'
+import { causes, outcomes, stages } from './guard'
+import GuardTrace from './GuardTrace.vue'
+import { navigate } from './model'
 
 const props = defineProps<{ guard: Guard }>()
 const sample = computed(() => props.guard.sample)
@@ -36,6 +38,12 @@ function metrics(s: Reading) {
     <p v-if="guard.active">
       Тяжёлые заявки через MCP отложены до снижения нагрузки.
     </p>
+    <div v-if="guard.settings" class="row spread action">
+      <span>{{ guard.stage ? stages[guard.stage] : guard.settings.mode === 'off' ? 'Только ручной сброс' : guard.settings.mode === 'ask' ? 'Спросить перед сбросом' : 'Автоматический сброс' }} · Отклик трея {{ number(sample.lag_ms, ' мс') }}</span>
+      <button class="link" @click="navigate('automation')">
+        Настроить сброс
+      </button>
+    </div>
     <div class="metrics">
       <div v-for="[label, value] in metrics(sample)" :key="label">
         <span>{{ label }}</span>
@@ -59,7 +67,12 @@ function metrics(s: Reading) {
           <span>{{ outcomes[item.outcome] }} {{ item.end_ms ? `· ${ Math.max(0, Math.round((item.end_ms - item.at_ms) / 1000)) } с` : '' }}</span>
         </div>
         <p>{{ metrics(item.sample).map(([name, value]) => `${name } ${ value}`).join(' · ') }}</p>
+        <p v-if="item.stage">
+          {{ stages[item.stage] }} · Отклик трея {{ number(item.sample.lag_ms, ' мс') }}
+          <span v-if="item.signals?.some(Boolean)"> · Признаки — {{ ['CPU', 'ОЗУ', 'диск C:', 'отклик трея'].filter((_, i) => item.signals?.[i]).join(', ') }}</span>
+        </p>
         <p>Групп с лимитом CPU на пике · {{ item.limited }}<span v-if="item.failed"> · Ошибок при смене лимитов · {{ item.failed }}</span></p>
+        <GuardTrace v-if="item.points" :incident="item" />
       </article>
     </details>
     <p v-else class="row">
@@ -71,6 +84,7 @@ function metrics(s: Reading) {
 <style scoped>
 .guard { padding:18px 20px; font-variant-numeric:tabular-nums; font-size:13px }
 .guard .row { flex-wrap:wrap; gap:8px }
+.action { margin-top:10px }
 .status, h2 svg { color:var(--mode) }
 .active .status, .active h2 svg, [role=alert] { color:#dd803b }
 p, span { color:var(--wl-text-2); line-height:1.5 }

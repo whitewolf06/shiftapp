@@ -4,6 +4,7 @@ import { WlButton, WlInput, WlSwitch } from 'legato-ui'
 import { computed, ref, watch } from 'vue'
 import { bridge } from './client'
 import { busy, current, game, run } from './model'
+import ProtectionSettings from './ProtectionSettings.vue'
 import { append } from './rules'
 
 const state = computed(() => current.value?.automation)
@@ -50,6 +51,7 @@ function remove(path: string) {
     Для настроек автоматики обнови ShiftApp.
   </p>
   <div v-else class="automation">
+    <ProtectionSettings v-if="current?.agents?.guard?.settings" :guard="current.agents.guard" />
     <section class="surface">
       <h2>Переключение режимов</h2>
       <p>Выбери файл самой игры. Когда запустится первая игра из списка, включим «Игру». После закрытия последней вернём «Работу». При смене окна режим сохранится.</p>

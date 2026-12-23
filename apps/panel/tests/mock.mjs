@@ -52,6 +52,7 @@ export function installTestClient(version) {
   }
   const disk = { busy: 12, read_ms: 0.84, write_ms: 1.2, queue: 0.18 }
   state.agents.guard = { active: null, log_error: false, incidents: [], sample: { cpu: 32, free_mib: 30584, disk } }
+  Object.assign(state.agents.guard, { settings: { mode: 'auto', hotkey: true, telemetry: true }, key_registered: true })
   const list = [
     project('whiteui', 'C:\\Example\\whiteui', [member(8124, 5173, 6, 842, 1120), member(9912, null, 2.1, 179, 248, 'esbuild.exe')]),
     project('whitelife', 'C:\\Example\\whitelife', [member(9021, 3000, 1.5, 946, 1070), member(9022, 3001, 2.7, 1221, 1748)]),
@@ -225,6 +226,14 @@ export function installTestClient(version) {
           Object.assign(state.automation, request.rules)
         if (kind === 'agents')
           Object.assign(state.agents, request.settings)
+        if (kind === 'protection')
+          Object.assign(state.agents.guard, { settings: request.settings, key_registered: request.settings.hotkey })
+        if (kind === 'relieve')
+          Object.assign(state.agents.guard, { active: 'manual', stage: 'limited', incidents: [{ at_ms: 8000, end_ms: null, game: state.active, cause: 'manual', stage: 'limited', sample: state.agents.guard.sample, outcome: 'active', limited: 0, failed: 0 }] })
+        if (kind === 'releaseload')
+          Object.assign(state.agents.guard, { active: null, stage: null, incidents: [] })
+        if (kind === 'trace')
+          return window.fixture.trace
         if (kind === 'applist')
           return structuredClone(window.fixture.applications)
         if (kind === 'appicons') {

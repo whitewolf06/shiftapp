@@ -1,6 +1,7 @@
 import type { AgentSettings } from './agents'
 import type { ApplicationAction } from './applications'
 import type { DiagnosticAction, DockerItem, Identity, Member, Page, Project, Status } from './client'
+import type { ProtectionAction } from './guard'
 import type { PolicyAction, Scope } from './policies'
 import type { Settings } from './rules'
 import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, watchEffect } from 'vue'
@@ -143,10 +144,10 @@ export async function refresh() {
 // Do not overwrite a confirmed mode change with an older polling response.
 let version = 0
 
-type Action = 'work' | 'game' | 'choose' | 'theme' | 'resume' | Settings | PolicyAction | ApplicationAction | DiagnosticAction | { kind: 'docker', items: DockerItem[] } | { kind: 'agents', settings: AgentSettings }
+type Action = 'work' | 'game' | 'choose' | 'theme' | 'resume' | Settings | PolicyAction | ApplicationAction | DiagnosticAction | { kind: 'docker', items: DockerItem[] } | { kind: 'agents', settings: AgentSettings } | ProtectionAction
 
 export async function run(kind: Action) {
-  if (busy.value || (kind === 'choose' && (locked.value || missing.value)) || (typeof kind === 'object' && game.value && kind.kind !== 'agents'))
+  if (busy.value || (kind === 'choose' && (locked.value || missing.value)) || (typeof kind === 'object' && game.value && !['agents', 'protection', 'relieve', 'releaseload'].includes(kind.kind)))
     return
   pending.value = true
   switching.value = kind === 'game' || kind === 'work'
