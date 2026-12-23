@@ -86,6 +86,11 @@ pub fn read(dir: &Path) -> io::Result<Events> {
     rows.truncate(KEEP);
     for row in &mut rows {
         row.trace.truncate(13);
+        // Legacy incidents predate the stage field. A recorded cap in v1
+        // always meant the strict (5%) step.
+        if row.stage == Stage::Watch && row.limited > 0 {
+            row.stage = Stage::Limited;
+        }
         if row.outcome == Outcome::Active {
             row.outcome = Outcome::Interrupted;
         }

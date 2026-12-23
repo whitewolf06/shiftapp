@@ -114,10 +114,11 @@ try {
         throw 'Missing tray or hotkeys. Try -WithShift.'
     }
     Send-CoreMessage 0x111 111
-    $steps = @('selected','game')
+    $steps = @('relief','selected','game')
     if ($DockerStats) { $steps += 'counters' }
     foreach ($step in ($steps + 'navigate' + 'start-game' + 'stop-game' + 'done')) {
         $null = Wait-TestFile $step
+        if ($step -eq 'relief') { Send-CoreMessage 0x312 5 }
         $expected = if ($step -eq 'game') { 'BelowNormal' } else { 'Normal' }
         $child.Refresh()
         if ($child.HasExited -or $child.PriorityClass -ne $expected) { throw "Wrong priority at $step." }
@@ -152,7 +153,7 @@ try {
         test_dir = $state
         fixture_pid = $child.Id
         priority = 'Normal -> BelowNormal -> Normal'
-        verified = 'agent settings, channel lifetime, projects, application rules, PID and creation, port, memory, stale identity, watch, game, live tail, recorded incident, locked group, work, clear, tray navigation, read-only servers, automatic game and work'
+        verified = 'manual relief, hotkey message, stale release, trace, agent settings, channel lifetime, projects, application rules, PID and creation, port, memory, stale identity, watch, game, live tail, recorded incident, locked group, work, clear, tray navigation, read-only servers, automatic game and work'
     }
     if ($DockerStats) {
         $report.docker = @{ frames=4; core_cpu_percent=[Math]::Round($cpu,3); core_final_ws_mib=[Math]::Round($ws,2) }

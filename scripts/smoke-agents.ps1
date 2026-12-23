@@ -33,10 +33,10 @@ function Wait-CoreFile([string]$Name) {
     }
     throw "Missing $Name"
 }
-function Send-Mode([int]$Code) {
+function Send-Mode([int]$Code, [int]$Message = 0x111) {
     $owner=0U
     if ($core.HasExited -or ![ShiftAgentSmoke.Native]::GetWindowThreadProcessId($window,[ref]$owner) -or
-        $owner -ne $core.Id -or ![ShiftAgentSmoke.Native]::PostMessageW($window,0x111,$Code,0)) {
+        $owner -ne $core.Id -or ![ShiftAgentSmoke.Native]::PostMessageW($window,$Message,$Code,0)) {
         throw 'Refusing to control a different window'
     }
 }
@@ -101,9 +101,15 @@ try {
     $peerMs=$peer.TotalProcessorTime.TotalMilliseconds-$ms
     $guard=(Invoke-ShiftTool 'get_status' @{}).guard
     $prior=@($guard.incidents|Where-Object { $_.at_ms -eq 1000 })
-    if($guard.log_error -or $prior.Count -ne 1 -or $prior[0].outcome -ne 'interrupted' -or
+    if($guard.log_error -or $prior.Count -ne 1 -or $prior[0].outcome -ne 'interrupted' -or $prior[0].stage -ne 'limited' -or
        $prior[0].sample.disk.read_ms -ne 61 -or $null -eq $guard.sample.free_mib){throw 'MCP incident or measurement missing'}
+    Send-Mode 5 0x312
+    $null=Wait-CoreFile 'guard-v2.json'
+    $manual=Invoke-ShiftTool 'request_resources' @{project='fixture';job='manual-test';operation='test';workers=1;ram_mib=256;adjustable=$true}
+    if ($manual.guard.active -ne 'manual' -or $manual.guard.stage -ne 'limited' -or
+        $manual.decision -ne 'defer' -or $manual.reason -ne 'overload') {throw 'MCP did not see manual relief'}
     [pscustomobject]@{version=$init.result.serverInfo.version;decisions=@($a.decision,$b.decision,$c.decision)
+        manual=$manual.guard.active;protected=$manual.reason
         latency_ms=$latency; adapter_idle_cpu_ms_5s=$peerMs
         core_idle_cpu_ms_5s=$coreMs;core_ws_mib=[math]::Round($core.WorkingSet64/1MB,2)
         prior=$prior[0].outcome;sample=$guard.sample

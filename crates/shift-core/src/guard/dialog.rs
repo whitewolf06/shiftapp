@@ -221,7 +221,15 @@ fn dialog(body: &str, ask: bool, current: impl Fn() -> bool) -> Option<i32> {
         if SetTimer(Some(h), 1, 500, None) == 0 {
             return None;
         }
+        #[cfg(not(test))]
         let _ = ShowWindow(h, SW_SHOWNOACTIVATE);
+        #[cfg(test)]
+        {
+            // Test only the controls we just created, without showing the dialog
+            // or sending physical input to any application.
+            let button = GetDlgItem(Some(h), if ask { ACCEPT } else { RELEASE }).ok()?;
+            SendMessageW(button, BM_CLICK, None, None);
+        }
         let mut msg = MSG::default();
         loop {
             match GetMessageW(&mut msg, None, 0, 0).0 {
@@ -239,5 +247,20 @@ fn dialog(body: &str, ask: bool, current: impl Fn() -> bool) -> Option<i32> {
                 DispatchMessageW(&msg);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn hidden_window_routes_confirmation_and_release_to_its_own_thread() {
+        for (ask, expected) in [(true, ACCEPT), (false, RELEASE)] {
+            let result = thread::spawn(move || dialog("ShiftApp", ask, || true))
+                .join()
+                .unwrap();
+            assert_eq!(result, Some(expected));
+        }
+        assert_eq!(dialog("expired", true, || false), None);
     }
 }

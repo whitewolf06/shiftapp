@@ -1,5 +1,6 @@
 #![windows_subsystem = "windows"]
 mod panel_apps;
+mod panel_guard;
 use serde_json::{Value, json};
 use std::{
     env, fs,
@@ -57,6 +58,7 @@ fn main() {
     assert!(guard["sample"].is_object());
     assert!(guard["incidents"].is_array());
     assert!(guard["log_error"].is_boolean());
+    panel_guard::check(&dir);
     let agents = |id, enabled, log: &str| {
         request(
             id,
