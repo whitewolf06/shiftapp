@@ -2,7 +2,7 @@
 mod journal;
 #[cfg(test)]
 mod tests;
-use crate::guard::{Events, Guard, Sample};
+use crate::guard::{self, Events, Guard, Sample};
 use crate::popup::Meters;
 use serde_json::{Value, json};
 use shift_core::agents::{Budget, Command, Load, Packet, Settings, channel::Server};
@@ -18,6 +18,7 @@ struct Live {
     settings: Settings,
     budget: Budget,
     guard: Guard,
+    probe: Option<(Instant, Option<u64>)>,
     error: bool,
 }
 
@@ -25,6 +26,66 @@ struct Live {
 pub struct Dashboard(Arc<Mutex<Live>>);
 
 impl Dashboard {
+    pub fn probe(&self) -> (Option<u64>, bool) {
+        let mut live = self.lock();
+        let lag = match live.probe {
+            Some((t, None)) => return (Some(t.elapsed().as_millis() as u64), false),
+            Some((_, Some(elapsed))) => Some(elapsed),
+            None => None,
+        };
+        live.probe = Some((Instant::now(), None));
+        (lag, true)
+    }
+    pub fn acknowledge(&self) {
+        if let Some((sent, elapsed)) = &mut self.lock().probe
+            && elapsed.is_none()
+        {
+            *elapsed = Some(sent.elapsed().as_millis() as u64);
+        }
+    }
+    pub fn configure_guard(&self, cfg: guard::Settings) {
+        let mut live = self.lock();
+        let Live { guard, budget, .. } = &mut *live;
+        guard.configure(cfg, budget);
+    }
+    pub fn protection(&self) -> guard::Settings {
+        self.lock().guard.settings
+    }
+    pub fn key_registered(&self, registered: bool) {
+        self.lock().guard.key_registered = registered;
+    }
+    pub fn reset_load(&self) {
+        let mut live = self.lock();
+        let Live { guard, budget, .. } = &mut *live;
+        guard.manual(budget, guard::now_ms());
+    }
+    pub fn answer(&self, id: u64, yes: bool) -> bool {
+        let mut live = self.lock();
+        let Live { guard, budget, .. } = &mut *live;
+        guard.decide(budget, id, yes)
+    }
+    pub fn release_load(&self, id: u64) -> bool {
+        let mut live = self.lock();
+        let Live { guard, budget, .. } = &mut *live;
+        if guard.stage().is_none() || guard.rows[0].at_ms != id {
+            return false;
+        }
+        guard.release(budget, guard::now_ms());
+        true
+    }
+    pub fn trace(&self, id: u64) -> Result<Value, String> {
+        let live = self.lock();
+        live.guard
+            .rows
+            .iter()
+            .find(|r| r.at_ms == id)
+            .map(|row| json!(row.trace))
+            .ok_or_else(|| "Этой записи больше нет в журнале.".to_owned())
+    }
+    pub fn active_incident(&self) -> Option<(u64, guard::Stage)> {
+        let live = self.lock();
+        Some((live.guard.rows.front()?.at_ms, live.guard.stage()?))
+    }
     pub fn disk(&self) -> Option<(Instant, crate::guard::Disk)> {
         self.lock().guard.disk()
     }
@@ -35,7 +96,9 @@ impl Dashboard {
         guard.update(sample, budget, now)
     }
     pub fn guard_restore(&self, rows: Events) {
-        self.lock().guard.rows = rows;
+        let mut live = self.lock();
+        live.guard.rows.extend(rows);
+        live.guard.rows.truncate(32);
     }
     pub fn guard_events(&self) -> Events {
         self.lock().guard.rows.clone()

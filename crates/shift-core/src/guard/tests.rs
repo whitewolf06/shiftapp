@@ -1,10 +1,13 @@
+mod relief;
 use super::{pressure::*, *};
 use shift_core::agents::{Budget, Command, Job, Load, Operation, Packet};
 use std::time::Instant;
+use std::{thread, time::Duration};
 
 fn ok() -> Sample {
     Sample {
         cpu: Some(26),
+        lag_ms: Some(0),
         free_mib: Some(8100),
         disk: Some(Disk {
             busy: 12,
@@ -135,7 +138,7 @@ fn only_last_incidents_persist_and_a_restart_is_not_a_recovery() {
     assert_eq!(saved[0].outcome, Outcome::Interrupted);
     assert_eq!(saved[1].outcome, Outcome::Recovered);
     assert_eq!(saved.back().unwrap().at_ms, 8);
-    std::fs::remove_file(dir.join("guard-v1.json")).unwrap();
+    std::fs::remove_file(dir.join("guard-v2.json")).unwrap();
     std::fs::remove_dir(dir).unwrap();
 }
 

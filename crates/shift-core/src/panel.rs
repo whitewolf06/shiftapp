@@ -183,6 +183,24 @@ impl App {
             answer.send(Err("Команда устарела. Проверь режим в трее.".into()));
             return;
         }
+        if matches!(request, Request::Relieve) {
+            self.relieve();
+            answer.send(Ok(self.ui_state()));
+            return;
+        }
+        if let Request::ReleaseLoad { at_ms } = request {
+            if self.state.agents.release_load(at_ms) {
+                self.monitor.changed();
+                answer.send(Ok(self.ui_state()));
+            } else {
+                answer.send(Err("Эпизод уже завершён.".to_owned()));
+            }
+            return;
+        }
+        if let Request::Trace { at_ms } = request {
+            answer.send(self.state.agents.trace(at_ms));
+            return;
+        }
         if matches!(request, Request::AppList) {
             let scope = crate::targets::apps::Scope::new(&self.config.dir, self.config.test);
             let saved = self.state.apps.rules.clone();
@@ -246,6 +264,7 @@ impl App {
         }
         let action = match request {
             Request::Agents { settings } => Action::Agents(settings),
+            Request::Protection { settings } => Action::Protection(settings),
             Request::Applications { rules } => Action::Applications(rules),
             Request::Policy { scope, rule } => Action::Policy(scope, rule),
             Request::Configure { rules } => Action::Configure(rules),
@@ -286,7 +305,10 @@ impl App {
                 answer.send(result);
                 return;
             }
-            Request::Servers
+            Request::Relieve
+            | Request::ReleaseLoad { .. }
+            | Request::Trace { .. }
+            | Request::Servers
             | Request::Outside
             | Request::AppList
             | Request::Recent { .. }

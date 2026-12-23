@@ -136,6 +136,10 @@ fn real_runner_limits_only_its_group_restores_and_forwards_exit_code() {
     {
         let mut b = budget.lock().unwrap();
         assert_eq!(query(&id), (2, 0));
+        assert_eq!(b.watch(), (0, 0));
+        assert_eq!(query(&id), (2, 0));
+        assert_eq!(b.mitigate(true, true), (1, 0));
+        assert_eq!(query(&id), (2, 1000));
         assert_eq!(b.protect(true), (1, 0));
         assert_eq!(query(&id), (2, 500));
         assert_eq!(b.rows(Instant::now())[0]["limited"], true);

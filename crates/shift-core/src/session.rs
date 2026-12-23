@@ -20,6 +20,7 @@ use std::{collections::BTreeSet, path::PathBuf};
 pub enum Action {
     Applications(Vec<crate::targets::apps::Rule>),
     Agents(shift_core::agents::Settings),
+    Protection(crate::guard::Settings),
     Configure(Rules),
     Policy(Scope, Rule),
     Startup(bool),
@@ -111,7 +112,9 @@ impl Session {
         });
         let agents = settings::load(&config.dir, "agents-v1.json")
             .and_then(|saved| session.agents.configure(&config.dir, saved));
-        let state = session.snapshot(join(result, agents), false);
+        let protection = settings::load(&config.dir, "protection-v1.json")
+            .map(|cfg| session.agents.view.configure_guard(cfg));
+        let state = session.snapshot(join(join(result, agents), protection), false);
         (session, state)
     }
 
@@ -208,6 +211,8 @@ impl Session {
                 Err("Для изменения подключения вернись в «Работу».".into())
             }
             Agents(cfg) => self.configure_agents(cfg),
+            Protection(cfg) => settings::store(&self.dir, "protection-v1.json", &cfg)
+                .map(|()| self.agents.view.configure_guard(cfg)),
             Applications(_) | Policy(..) | Configure(_) | Resume | Choose(_) | Docker(_)
             | Clear | Demo
                 if self.active() || self.recovering =>

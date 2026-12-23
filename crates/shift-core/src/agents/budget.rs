@@ -55,6 +55,12 @@ impl Budget {
     }
 
     pub fn protect(&mut self, active: bool) -> (usize, usize) {
+        self.mitigate(active, false)
+    }
+
+    /// Watch blocks admissions without throttling existing work. The first
+    /// automatic step permits twice the CPU of an emergency cap.
+    pub fn mitigate(&mut self, active: bool, gentle: bool) -> (usize, usize) {
         self.pressure = active;
         let now = Instant::now();
         self.entries.retain(|e| e.until > now);
@@ -65,10 +71,10 @@ impl Budget {
             .filter_map(|e| e.group.as_mut())
             .filter(|g| if active { g.running() } else { g.rate != 0 })
             .collect();
-        // Windows uses 1/100 of a percent. No more than 5% per job and
-        // 20% shared, including nested compilers and test workers.
+        // Windows uses 1/100 of a percent, including child processes.
         let rate = if active {
-            (2000 / groups.len().max(1) as u32).min(500)
+            let per_job = if gentle { 1000 } else { 500 };
+            (4 * per_job / groups.len().max(1) as u32).min(per_job)
         } else {
             0
         };
@@ -81,6 +87,12 @@ impl Budget {
             }
         }
         (limited, failed)
+    }
+
+    pub fn watch(&mut self) -> (usize, usize) {
+        let counts = self.protect(false);
+        self.pressure = true;
+        counts
     }
 
     pub fn rows(&self, now: Instant) -> Vec<Value> {

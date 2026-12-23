@@ -13,6 +13,7 @@ pub const TOGGLE: i32 = 1;
 pub const WORK: i32 = 2;
 pub const GAME: i32 = 3;
 pub const MARK: i32 = 4;
+pub const RELIEF: i32 = 5;
 const KEYS: [(i32, VIRTUAL_KEY, &str); 4] = [
     (TOGGLE, VK_F10, "Ctrl+Alt+F10"),
     (WORK, VK_F9, "Ctrl+Alt+F9"),
@@ -25,6 +26,7 @@ pub struct Tray {
     icons: Icons,
     pub installed: bool,
     pub keys: [bool; 4],
+    relief: Option<bool>,
     test_shift: bool,
     modern: bool,
 }
@@ -41,6 +43,7 @@ impl Tray {
             icons: Icons::new()?,
             installed: false,
             keys: [false; 4],
+            relief: None,
             test_shift,
             modern: false,
         };
@@ -55,6 +58,30 @@ impl Tray {
         }
         tray.install()?;
         Ok(tray)
+    }
+    pub fn relief_key(&mut self, enabled: bool, test: bool) -> bool {
+        // SAFETY: the tray owns this HWND and registration on the message thread.
+        unsafe {
+            if !enabled {
+                if self.relief.take() == Some(true) {
+                    let _ = UnregisterHotKey(Some(self.window), RELIEF);
+                }
+                return false;
+            }
+            *self.relief.get_or_insert_with(|| {
+                let key = if test { VK_F7 } else { VK_DELETE };
+                RegisterHotKey(
+                    Some(self.window),
+                    RELIEF,
+                    MOD_CONTROL | MOD_ALT | MOD_SHIFT | MOD_NOREPEAT,
+                    key.0.into(),
+                )
+                .is_ok()
+            })
+        }
+    }
+    pub fn relief_registered(&self) -> bool {
+        self.relief == Some(true)
     }
     fn data(&self) -> NOTIFYICONDATAW {
         NOTIFYICONDATAW {
@@ -157,6 +184,7 @@ impl Tray {
 }
 impl Drop for Tray {
     fn drop(&mut self) {
+        self.relief_key(false, false);
         // SAFETY: release only resources acquired for this window.
         unsafe {
             let _ = Shell_NotifyIconW(NIM_DELETE, &self.data());

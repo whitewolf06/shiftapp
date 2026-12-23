@@ -26,6 +26,16 @@ pub struct Member {
 #[serde(tag = "kind", rename_all = "lowercase", deny_unknown_fields)]
 pub enum Request {
     Status,
+    Protection {
+        settings: crate::guard::Settings,
+    },
+    Relieve,
+    ReleaseLoad {
+        at_ms: u64,
+    },
+    Trace {
+        at_ms: u64,
+    },
     Outside,
     AppList,
     Applications {

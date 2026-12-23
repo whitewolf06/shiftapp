@@ -80,6 +80,8 @@ struct App {
     popup: Option<Popup>,
     panel: panel::Panel,
     diagnostics: diagnostics::Diagnostics,
+    monitor: guard::Monitor,
+    protection: guard::Settings,
     worker: Worker,
     state: State,
     sequence: u64,
@@ -98,10 +100,12 @@ fn run(config: Config) -> Result<(), String> {
     }
     let window = window::Window::create()?;
     let tray = Tray::register(window.0, config.test_shift)?;
-    let _guard = guard::start(state.agents.clone(), &config.dir, window.0.0 as isize)?;
+    let monitor = guard::start(state.agents.clone(), &config.dir, window.0.0 as isize)?;
     let worker = Worker::start(session, window.0.0 as isize)?;
     let popup = Popup::create(window.0, &config);
     let mut app = App {
+        monitor,
+        protection: state.agents.protection(),
         panel: panel::Panel::default(),
         diagnostics: diagnostics::Diagnostics::new(&config.dir),
         popup,
@@ -119,7 +123,19 @@ fn run(config: Config) -> Result<(), String> {
 }
 
 impl App {
+    fn sync_protection(&mut self) {
+        let cfg = self.state.agents.protection();
+        let registered = self.tray.relief_key(cfg.hotkey, self.config.test);
+        self.state.agents.key_registered(registered);
+        if cfg != self.protection {
+            self.protection = cfg;
+            if !self.state.agents.guard_events().is_empty() {
+                self.monitor.changed();
+            }
+        }
+    }
     fn refresh(&mut self) -> Result<(), String> {
+        self.sync_protection();
         if let Some(popup) = &self.popup {
             popup.refresh(&self.state, self.pending > 0)
         }
@@ -141,6 +157,7 @@ impl App {
                     "hotkey_registered":self.tray.keys[0],
                     "keys":&self.tray.keys[..3], "mark_key": self.tray.keys[3],
                     "test_shift":self.config.test_shift,
+                    "relief_key":self.tray.relief_registered(),
                     "tray":self.tray.installed,
                     "error":self.state.error,
                     "sequence":self.sequence
@@ -186,6 +203,7 @@ impl App {
                     Reply::Updated(state) => {
                         self.diagnostics.profile(&self.state, &state);
                         self.state = state;
+                        self.sync_protection();
                         self.ui_complete();
                         self.sequence += 1;
                         if self.state.closing {
@@ -214,13 +232,17 @@ impl App {
                 self.tray.install()?;
                 self.refresh()?;
             }
-            window::PRESSURE => {
-                if let Some(text) = self.state.agents.notice()
-                    && !self.config.test
-                {
-                    self.tray.warn(&text);
-                }
+            window::PROBE => self.state.agents.acknowledge(),
+            window::SHOW_DIAGNOSTICS if !self.exiting => self.command(menu::DIAGNOSTICS)?,
+            WM_HOTKEY
+                if msg.wParam.0 == tray::RELIEF as usize
+                    && self.tray.relief_registered()
+                    && !self.exiting =>
+            {
+                self.relieve();
             }
+            window::PRESSURE => self.pressure(),
+            window::GUARD_SAVE => self.monitor.changed(),
             window::UI_REQUEST => self.ui_request(),
             window::PANEL_ACTION => self.panel_action()?,
             // Only isolated automation accepts WM_COMMAND. A production action
