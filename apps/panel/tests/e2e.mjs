@@ -40,7 +40,7 @@ async function verifyPanel() {
       await expect(badge).toBeInViewport({ ratio: 1 })
       await page.mouse.move(0, 0)
       await page.evaluate(() => document.fonts.ready)
-      const clipping = await page.evaluate(() => [...document.querySelectorAll('.listing, main, .grid, aside, .toolbar, .diagnostics .surface, .servers article, .modes, .mode')]
+      const clipping = await page.evaluate(() => [...document.querySelectorAll('.listing, main, .grid, aside, .toolbar, .diagnostics .surface, .servers article, .modes, .mode, .metric .label, .metric .value, .drive')]
         .filter(el => el.scrollWidth > el.clientWidth + 1).map(el => el.className))
       assert.deepEqual(clipping, [])
       await page.screenshot({ path: `${output + name  }.png` })
@@ -84,7 +84,13 @@ async function verifyPanel() {
     await expect(page.locator('html')).toHaveAttribute('data-mode', 'work')
     await expect(page.getByTestId('work')).toHaveAttribute('aria-pressed', 'true')
     await expect(page.locator('main .mode')).toHaveCount(2)
-    await expect(page.locator('main .metric')).toHaveCount(2)
+    await expect(page.locator('main .metric')).toHaveCount(3)
+    const disk = page.getByTestId('metric-disk')
+    const details = page.getByTestId('drive-details')
+    await expect(disk.locator('.value')).toContainText('%')
+    await expect(details).toContainText('0,84 мс')
+    await expect(details).toContainText('1,2 мс')
+    await expect(details).toContainText('0,18')
     await expect(page.locator('main .table-shell')).toHaveCount(0)
     await capture('overview')
     await page.getByTestId('game').click()
@@ -93,6 +99,23 @@ async function verifyPanel() {
     await expect(page.locator('html')).toHaveAttribute('data-mode', 'game')
     await expect(page.getByTestId('work')).toBeEnabled()
     await capture('game')
+    await expect(disk.locator('.value')).toContainText('%')
+    await page.evaluate(() => {
+      const sample = window.fixture.state.agents.guard.sample
+      window.fixture.originalDisk = sample.disk
+      sample.disk = null
+    })
+    await expect(disk.locator('.value')).toHaveText('—')
+    await expect(disk.locator('circle')).toHaveCount(0)
+    await expect(details).toContainText('Пока нет показаний')
+    await page.evaluate(() => {
+      window.fixture.state.agents.guard.sample.disk = { busy: 0, queue: 0, read_ms: null, write_ms: 0 }
+    })
+    await expect(disk.locator('.value')).toHaveText('0%')
+    await expect(details).toContainText('Чтение —')
+    await expect(details).toContainText('Запись 0 мс')
+    await expect(disk.locator('svg g path[stroke="var(--chart)"]')).toHaveCount(2)
+    await page.evaluate(() => { window.fixture.state.agents.guard.sample.disk = window.fixture.originalDisk })
     await button('Проверить фон').click()
     const outside = page.locator('.outside')
     await expect(outside).toContainText('Отдельная рабочая копия')
@@ -163,7 +186,9 @@ async function verifyPanel() {
     await page.setViewportSize({ width: 820, height: 540 })
     await capture('light-narrow')
     await expect(page.locator('.metric').last()).toBeInViewport({ ratio: 1 })
-    await page.getByTestId('agents').click()
+    await expect(details).toBeInViewport({ ratio: 1 })
+    await details.getByRole('button', { name: 'Перегрузки' }).click()
+    await expect(page.getByTestId('guard')).toBeVisible()
     await expect(page.getByText('Подключение по MCP')).toBeVisible()
     await capture('agents-narrow')
     await expect(page.locator('aside .state')).toBeInViewport({ ratio: 1 })

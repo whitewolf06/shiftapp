@@ -49,6 +49,8 @@ export function installTestClient(version) {
     active: false, busy: false, members: [], pending_count: 0, error: null, light: false, keys: [true, true, false],
     cpu: 32, ram: 53, total_ram: 64e9, title: 'Выбери проект', page: 'overview', navigation: 1,
   }
+  const disk = { busy: 12, read_ms: 0.84, write_ms: 1.2, queue: 0.18 }
+  state.agents.guard = { active: null, log_error: false, incidents: [], sample: { cpu: 32, free_mib: 30584, disk } }
   const list = [
     project('whiteui', 'C:\\Example\\whiteui', [member(8124, 5173, 6, 842, 1120), member(9912, null, 2.1, 179, 248, 'esbuild.exe')]),
     project('whitelife', 'C:\\Example\\whitelife', [member(9021, 3000, 1.5, 946, 1070), member(9022, 3001, 2.7, 1221, 1748)]),
@@ -240,6 +242,7 @@ export function installTestClient(version) {
           state.apps.rules = request.rules
         }
         if (kind === 'status') {
+          disk.busy = [12, 12, 18, 18, 49, 49, 23, 23, 8, 8, 14, 14][actions.length % 12]
           state.cpu = 25 + Math.round(16 * Math.sin(actions.length) + 10 * Math.cos(actions.length / 3))
           state.ram = 51 + Math.round(2 * Math.cos(actions.length / 5))
         }

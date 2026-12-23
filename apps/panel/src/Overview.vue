@@ -1,17 +1,13 @@
 <script setup lang="ts">
-import { ArrowRight, BriefcaseBusiness, Check, Gamepad2, Gpu } from '@lucide/vue'
-import { WlSegmented } from 'legato-ui'
-import { computed, ref } from 'vue'
+import { ArrowRight, BriefcaseBusiness, Check, Gamepad2 } from '@lucide/vue'
+import { computed } from 'vue'
 import Background from './Background.vue'
-import Graph from './Graph.vue'
 import { busy, current, game, hasRules, inventoryError, navigate, policies, run, selected, watched } from './model'
-import { percent, processes } from './selection'
+import OverviewLoad from './OverviewLoad.vue'
+import { processes } from './selection'
 import Wave from './Wave.vue'
 
-const period = ref('5')
-const periods = ['1', '5', '15'].map(value => ({ label: `${value} мин`, value }))
 const target = computed(() => Boolean(current.value?.apps?.rules.length || current.value?.agents?.enabled || hasRules.value || selected.value.length || watched.value.length || current.value?.docker?.items.length))
-const gpu = computed(() => current.value?.diagnostics?.latest?.gpu_pct)
 const summary = computed(() => {
   const state = current.value
   if (!state)
@@ -106,22 +102,7 @@ function toggle() {
     <button v-if="inventoryError" class="link notice" @click="navigate('projects')">
       <span role="status">{{ inventoryError }}</span> · Открыть проекты
     </button>
-    <div class="row spread section-head">
-      <h2>Нагрузка</h2>
-      <WlSegmented
-        size="sm" density="compact" aria-label="Период графиков"
-        :options="periods" :model-value="period" @update:model-value="v => period = v || period"
-      />
-    </div>
-    <div class="metrics">
-      <Graph id="cpu" title="Процессор" color="primary" :period="Number(period)" />
-      <Graph id="ram" title="Оперативная память" color="secondary" :period="Number(period)" />
-    </div>
-    <button v-if="gpu != null" class="row gpu" @click="navigate('diagnostics')">
-      <Gpu :size="16" /> GPU {{ percent(gpu) }}
-      <span v-if="current?.diagnostics?.latest?.gpu_temp_c != null">· {{ current.diagnostics.latest.gpu_temp_c }} °C</span>
-      <span class="link">Диагностика →</span>
-    </button>
+    <OverviewLoad />
     <button
       v-if="current?.diagnostics?.latest?.growth" class="surface warning" @click="navigate('diagnostics')"
     >
@@ -142,7 +123,7 @@ function toggle() {
 
 <style scoped>
 .overview { max-width:1160px; margin-inline:auto }
-.modes, .metrics { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px }
+.modes { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px }
 .mode {
   --tone:var(--wl-text-2);
   position:relative; isolation:isolate; overflow:hidden;
@@ -179,9 +160,7 @@ function toggle() {
 .mode.selected .title { color:var(--tone) }
 .hint { font-size:14px; color:var(--wl-text-2) }
 .extra { margin-top:14px; color:var(--wl-text-3); font-size:12px; min-height:17px }
-.empty-group, .gpu, .notice { margin-top:14px; gap:14px; font-size:13px }
-.gpu { gap:8px; color:var(--wl-text-2) }
-.section-head { margin:clamp(20px,4vh,36px) 0 12px }
+.empty-group, .notice { margin-top:14px; gap:14px; font-size:13px }
 .warning { color:var(--amber); width:100%; text-align:left; padding:12px 18px; margin-top:12px; overflow-wrap:anywhere; font-size:13px }
 .results { margin-top:12px; padding:12px 18px; font-size:13px; overflow-wrap:anywhere }
 .results summary { cursor:pointer; font-weight:550 }
@@ -194,6 +173,5 @@ function toggle() {
   .symbol svg { width:25px }
   .mode .title { margin-top:13px; font-size:27px }
   .extra { margin-top:6px }
-  .section-head { margin:14px 0 8px }
 }
 </style>

@@ -29,6 +29,7 @@ export async function checkAgents(page, capture) {
     const state = window.fixture.state.agents
     const sample = { cpu: 83, free_mib: 5180, disk: { busy: 99, read_ms: 74, write_ms: 54, queue: 3.8 } }
     const incident = { at_ms: new Date(2026, 11, 22, 18, 32, 10).getTime(), game: false, cause: 'disk', outcome: 'active', end_ms: null, limited: 1, failed: 0, sample }
+    window.fixture.normalGuard = state.guard
     state.guard = { active: 'disk', log_error: false, sample, incidents: [incident] }
     Object.assign(state.rows[0], { managed: true, limited: true })
     state.rows[1].reason = 'overload'
@@ -50,7 +51,7 @@ export async function checkAgents(page, capture) {
   await expect(guard.locator('article')).toContainText('Нагрузка снизилась · 14 с')
   await expect(guard).toContainText('Ждём показаний')
   await page.evaluate(() => {
-    delete window.fixture.state.agents.guard
+    window.fixture.state.agents.guard = window.fixture.normalGuard
     window.fixture.state.active = true
     window.fixture.state.agents.rows = []
   })

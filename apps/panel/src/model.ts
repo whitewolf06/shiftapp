@@ -53,7 +53,8 @@ export const available = computed(() => {
   return match(eligible)
 })
 export const missing = computed(() => draft.value.filter(item => !available.value(item)).length)
-export const history = shallowRef<{ at: number, cpu: number | null, ram: number | null }[]>([])
+export type LoadMetric = 'cpu' | 'ram' | 'disk' | 'gpu'
+export const history = shallowRef<({ at: number } & Record<LoadMetric, number | null>)[]>([])
 
 // Keep the project table current without sampling every process on other pages.
 let projectsDirty = false
@@ -207,8 +208,10 @@ async function poll() {
       return
     read(status)
     const { cpu, ram } = status
+    const disk = status.agents?.guard?.sample.disk?.busy ?? null
+    const gpu = status.diagnostics?.latest?.gpu_pct ?? null
     const at = performance.now()
-    history.value = [...history.value.filter(p => p.at > at - 900_000), { at, cpu, ram }]
+    history.value = [...history.value.filter(p => p.at > at - 900_000), { at, cpu, ram, disk, gpu }]
   }
   catch (e) {
     if (version === before)

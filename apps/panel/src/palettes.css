@@ -4,6 +4,7 @@
   --game:#5adc92;
   --primary:var(--work);
   --secondary:#87b7dc;
+  --disk:#58c9bf;
   --third:#f89583;
   --mode:var(--primary);
   --brand-tail:var(--secondary);
@@ -37,6 +38,7 @@
   --work:#ab470b;
   --game:#09763e;
   --secondary:#31658f;
+  --disk:#067973;
   --third:#ad3920;
   --wl-palette-bg:#f9fbfc;
   --wl-palette-bg-raised:white;
