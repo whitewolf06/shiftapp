@@ -2,6 +2,7 @@
 import { Activity, Circle, Cpu, FolderOpen, Gpu, HardDrive, MemoryStick, Play, Square } from '@lucide/vue'
 import { WlButton, WlSwitch } from 'legato-ui'
 import { computed } from 'vue'
+import DriveReading from './DriveReading.vue'
 import History from './History.vue'
 import { busy, current, run } from './model'
 import { amount, percent } from './selection'
@@ -21,7 +22,7 @@ const sources = computed(() => [
 ])
 const note = computed(() => {
   if (!log.value?.recording)
-    return 'Во время записи ShiftApp сохраняет замеры ПК раз в секунду, Docker — примерно раз в две.'
+    return 'CPU, память и GPU замеряем раз в секунду. Диск C: и Docker — примерно раз в две секунды.'
   return log.value.automatic
     ? 'Запись закончится при возврате в «Работу».'
     : 'Запись идёт и при закрытой панели. Останови её здесь или в трее.'
@@ -125,6 +126,7 @@ function temperature(value?: number | null) {
         <div class="row spread">
           До лимита выделения <span>{{ memory(data?.commit_free_mib) }}</span>
         </div>
+        <DriveReading :data />
       </section>
       <section class="surface sources">
         <table>

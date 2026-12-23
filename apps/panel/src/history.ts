@@ -1,3 +1,4 @@
+import type { DriveValues } from './drive'
 import { bridge } from './client'
 
 export interface Details {
@@ -8,7 +9,7 @@ export interface Details {
   growth?: string | null
   branches?: string | null
 }
-export interface Row extends Details {
+export interface Row extends Details, DriveValues<string> {
   shiftapp_utc: string
   elapsed_ms?: string
   docker?: string
@@ -29,7 +30,7 @@ export interface Row extends Details {
   node_cpu_pct?: string
   wsl_cpu_pct?: string
 }
-const kinds = ['cpu', 'gpu', 'ram', 'growth', 'mark', 'work', 'game', 'gap'] as const
+const kinds = ['cpu', 'gpu', 'ram', 'disk', 'disk_latency', 'growth', 'mark', 'work', 'game', 'gap'] as const
 const incidentKinds = new Set<unknown>(kinds)
 export interface Incident {
   kind: typeof kinds[number]
@@ -42,6 +43,7 @@ export interface Archive {
   first?: number
   events?: Incident[]
   has_docker?: boolean
+  has_disk?: boolean
   file: string | null
   files: string[]
   marks: number[]
@@ -57,6 +59,7 @@ export function archive(x: unknown): x is Archive {
     && (x.file === null ? !x.files.length : typeof x.file === 'string' && x.files.includes(x.file))
     && nat(x.start) && nat(x.count) && Array.isArray(x.rows) && x.rows.length <= 361
     && (x.has_docker === undefined || typeof x.has_docker === 'boolean')
+    && (x.has_disk === undefined || typeof x.has_disk === 'boolean')
     && (x.session === undefined || (nat(x.session) && nat(x.first) && x.first <= x.start
       && x.count - x.first <= 361 && x.file === null && x.start + x.rows.length === x.count))
     && x.start + x.rows.length <= x.count && x.rows.every((r: unknown) =>
@@ -64,7 +67,7 @@ export function archive(x: unknown): x is Archive {
       && typeof r.shiftapp_utc === 'string' && Number.isFinite(Date.parse(r.shiftapp_utc))
       && (r.game === '0' || r.game === '1'))
     && Array.isArray(x.marks) && x.marks.every(n => nat(n) && n < Number(x.count))
-    && (x.events === undefined || (Array.isArray(x.events) && x.events.length <= 1027
+    && (x.events === undefined || (Array.isArray(x.events) && x.events.length <= 1029
       && x.events.every((e: unknown) => obj(e) && nat(e.at) && e.at < Number(x.count)
         && incidentKinds.has(e.kind) && (e.value === null || (typeof e.value === 'number' && Number.isFinite(e.value) && e.value >= 0))
         && typeof e.utc === 'string' && Number.isFinite(Date.parse(e.utc)))))
@@ -125,7 +128,11 @@ export function compare(rows: Row[], cursor: number) {
   const n = before.length
   if (n < 3)
     return
-  function mean(samples: Row[], key: 'group_cpu_pct' | 'cpu_pct' | 'node_cpu_pct' | 'wsl_cpu_pct') {
+  const metrics = [
+    ['group_cpu_pct', 'Группа'], ['cpu_pct', 'Весь CPU'], ['node_cpu_pct', 'Node.js'],
+    ['wsl_cpu_pct', 'WSL'], ['disk_c_busy_pct', 'Диск C:'],
+  ] as const
+  function mean(samples: Row[], key: typeof metrics[number][0]) {
     const values = samples.map(r => load(r[key]))
     return values.includes(null) ? null : values.reduce<number>((a, b) => a + (b ?? 0), 0) / n
   }
@@ -139,8 +146,8 @@ export function compare(rows: Row[], cursor: number) {
     }),
     n,
     changed: new Set([...before, ...after].map(r => r.group_alive)).size > 1,
-    metrics: (['group_cpu_pct', 'cpu_pct', 'node_cpu_pct', 'wsl_cpu_pct'] as const).map((k, i) => ({
-      label: ['Группа', 'Весь CPU', 'Node.js', 'WSL'][i], before: mean(before, k), after: mean(after, k),
-    })),
+    metrics: metrics
+      .filter(([key]) => key !== 'disk_c_busy_pct' || [...before, ...after].some(row => load(row[key]) !== null))
+      .map(([key, label]) => ({ label, before: mean(before, key), after: mean(after, key) })),
   }
 }

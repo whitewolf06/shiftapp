@@ -3,9 +3,11 @@ import { mib } from './diagnosticSources'
 import { load, timestamp } from './history'
 import { amount, percent } from './selection'
 
-export type Metric = 'cpu' | 'gpu' | 'ram' | 'vram' | 'group'
-export const metrics: Record<Metric, string> = { cpu: 'CPU', gpu: 'GPU', ram: 'ОЗУ', vram: 'Видеопамять', group: 'Группа' }
+export const metrics = { cpu: 'CPU', gpu: 'GPU', disk: 'Диск C:', ram: 'ОЗУ', vram: 'Видеопамять', group: 'Группа' }
+export type Metric = keyof typeof metrics
 export function reading(row: Row, key: Metric) {
+  if (key === 'disk')
+    return load(row.disk_c_busy_pct)
   if (key === 'ram' || key === 'vram') {
     const n = mib(key === 'ram' ? row.ram_available_mib : row.vram_used_mib)
     const total = mib(key === 'ram' ? row.ram_total_mib : row.vram_total_mib)
@@ -27,6 +29,7 @@ export function incidentTitle(e: Incident) {
     case 'work': return 'Возврат к работе'
     case 'gap': return `Без замеров ${amount(e.value ?? 0)} с`
     case 'growth': return 'Память процесса'
+    case 'disk_latency': return `Задержка C: · ${e.value === null ? '—' : `${amount(e.value)} мс`}`
     default: return `${metrics[e.kind]} ${percent(e.value)}`
   }
 }

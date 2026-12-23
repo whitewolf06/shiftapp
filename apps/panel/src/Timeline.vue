@@ -18,7 +18,7 @@ const props = defineProps<{
   source?: string
 }>()
 const emit = defineEmits<{ select: [index: number] }>()
-const shown = ref<Metric[]>(['gpu'])
+const shown = ref<Metric[]>(['gpu', 'disk'])
 const scale = computed(() => axis(props.rows))
 const current = computed(() => props.rows[props.cursor]!)
 const here = computed(() => scale.value.x(timestamp(current.value)))
@@ -123,6 +123,12 @@ function step(amount: number) {
 .legend button { color:var(--wl-text-2) }
 .legend [aria-pressed="true"],.legend button:hover:enabled { border-color:var(--line); color:var(--wl-text); background:var(--soft) }
 .legend [aria-pressed="false"] i { opacity:.44 }
+@media (max-width:1000px) {
+  .legend { column-gap:4px }
+  .legend>* { gap:4px; padding-inline:4px }
+  .legend b { min-width:0 }
+  .legend i { width:10px }
+}
 .plot { position:relative; height:clamp(108px,17vh,160px); margin:0 10px 0 39px; cursor:crosshair; user-select:none; touch-action:pan-y }
 .plot>* { position:absolute; pointer-events:none }
 .grid-line { width:100%; height:1px; background:var(--line) }
@@ -135,6 +141,7 @@ svg { width:100%; height:100%; overflow:visible }
 .cursor,.event.mark,.event.gap { border-left:1px dashed currentColor; height:100% }
 .event { width:4px; height:5px; background:var(--amber); top:-6px; transform:translateX(-50%); border-radius:4px }
 .event.work,.event.game { display:none }
+.event.disk,.event.disk_latency { background:var(--disk) }
 .event.mark,.event.gap { background:none; top:0; color:var(--amber); border-radius:0; width:0 }
 .event.mark::before { content:''; display:block; width:7px; height:7px; transform:translate(-4px,-7px) rotate(45deg); background:currentColor }
 .dot { height:4px; width:4px; border-radius:50%; transform:translate(-50%,-50%); background:var(--track) }

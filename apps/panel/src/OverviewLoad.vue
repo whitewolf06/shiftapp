@@ -2,6 +2,7 @@
 import { ArrowUpRight, HardDrive, ShieldAlert } from '@lucide/vue'
 import { WlSegmented } from 'legato-ui'
 import { computed, ref } from 'vue'
+import { driveNumber } from './drive'
 import Graph from './Graph.vue'
 import { current, history, navigate } from './model'
 
@@ -16,12 +17,6 @@ const elapsed = computed(() => {
   const seconds = Math.min(Math.round(duration / 1000), Number(period.value) * 60)
   return seconds >= 60 ? `За ${Math.floor(seconds / 60)} мин ${seconds % 60} с` : seconds ? `За ${seconds} с` : 'Сейчас'
 })
-const fmt = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2 })
-function latency(ms: number | null) {
-  if (ms == null)
-    return '—'
-  return ms > 0 && ms < 0.01 ? '< 0,01 мс' : `${fmt.format(ms)} мс`
-}
 </script>
 
 <template>
@@ -46,9 +41,9 @@ function latency(ms: number | null) {
     <div class="row drive" data-testid="drive-details">
       <b class="row"><HardDrive :size="16" />Диск C:</b>
       <template v-if="disk">
-        <span>Чтение <strong>{{ latency(disk.read_ms) }}</strong></span>
-        <span>Запись <strong>{{ latency(disk.write_ms) }}</strong></span>
-        <span>Очередь <strong>{{ fmt.format(disk.queue) }}</strong></span>
+        <span>Чтение <strong>{{ driveNumber(disk.read_ms, ' мс') }}</strong></span>
+        <span>Запись <strong>{{ driveNumber(disk.write_ms, ' мс') }}</strong></span>
+        <span>Очередь <strong>{{ driveNumber(disk.queue) }}</strong></span>
       </template>
       <span v-else>Пока нет показаний</span>
       <button v-if="guard" class="row link" @click="navigate('agents')">

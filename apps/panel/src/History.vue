@@ -5,6 +5,7 @@ import { WlButton } from 'legato-ui'
 import { computed, ref, shallowRef, watch } from 'vue'
 import Background from './Background.vue'
 import { frames, memory, mib } from './diagnosticSources'
+import DriveReading from './DriveReading.vue'
 import { compare, timestamp } from './history'
 import LoadDetails from './LoadDetails.vue'
 import { fromHistory } from './outside'
@@ -96,7 +97,7 @@ function page(offset: number) {
       </select>
     </div>
     <p v-if="!row && !error" class="muted">
-      {{ loading || live ? 'Ждём замеры…' : 'Начни запись, чтобы увидеть график нагрузки и перейти к скачкам CPU, GPU и памяти.' }}
+      {{ loading || live ? 'Ждём замеры…' : 'Начни запись, чтобы увидеть, как меняется нагрузка на диск C:, CPU, GPU и память.' }}
     </p>
     <template v-if="row && data && frame">
       <div class="switch">
@@ -112,6 +113,10 @@ function page(offset: number) {
         <strong class="profile" :class="{ game: row.game === '1' }">{{ row.game === '1' ? 'Игра' : 'Работа' }}</strong>
       </div>
       <Timeline :rows :frames="readings" :cursor :start="data.start" :events :docker :source="pin?.id" @select="select" />
+      <DriveReading v-if="data.has_disk" :data="row" />
+      <p v-else-if="!live" class="muted">
+        Диск C: в этой записи ещё не отслеживался.
+      </p>
       <div v-if="pin" class="row track">
         <i /><strong>{{ source?.title ?? pin.title }}</strong>
         <span>{{ source ? percent(source.cpu) : docker ? 'нет замера' : 'вне тройки' }}</span>
@@ -178,8 +183,8 @@ function page(offset: number) {
 </template>
 
 <style scoped>
-.past { --track:#5bdace; padding:16px 20px; margin-top:14px; font-size:13px; overflow-wrap:anywhere }
-:global(:root[data-wl-theme="legato"] .past) { --track:#006c6c }
+.past { --track:#5bdace; --disk:#a6d875; padding:16px 20px; margin-top:14px; font-size:13px; overflow-wrap:anywhere }
+:global(:root[data-wl-theme="legato"] .past) { --track:#006c6c; --disk:#4d7414 }
 .controls,.file,.events,.stats,.track { flex-wrap:wrap }
 .file,.stats { gap:14px; margin-top:12px }
 .paging { margin:auto; gap:12px }

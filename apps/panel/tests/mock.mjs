@@ -29,6 +29,7 @@ export function installTestClient(version) {
     diagnostics.samples = 161
     diagnostics.bytes += 31 * 1024
     diagnostics.latest = {
+      disk_c_busy_pct: 13, disk_c_queue: 0.23, disk_c_read_ms: 0.54, disk_c_write_ms: 1.2, disk_c_age_ms: 245,
       cpu_pct: 97.4, cpu_temp_c: null, gpu_pct: 81, gpu_temp_c: 62, vram_used_mib: 7120, vram_total_mib: 16384,
       ram_available_mib: 11776, ram_total_mib: 65536, commit_free_mib: 330, node_cpu_pct: 6.5, node_ws_mib: 2873,
       wsl_cpu_pct: 16.3, wsl_ws_mib: 2276, group_cpu_pct: 1.1, group_ws_mib: 783,
@@ -189,6 +190,15 @@ export function installTestClient(version) {
                 '1797582700300~Chrome.exe #2108~3.5~2600~11~2108-51',
               ].join('|'),
             }
+            if (!old && i !== 46) {
+              const t = i - i % 2
+              const spike = 1 / (1 + ((t - 42) / 3) ** 2)
+              row.disk_c_busy_pct = String(Math.round(7 + Math.cos(t / 4) * 4 + spike * 91))
+              row.disk_c_queue = t === 40 ? '3.6' : '0.08'
+              row.disk_c_read_ms = t === 40 ? '125.5' : '0.42'
+              row.disk_c_write_ms = '1.7'
+              row.disk_c_age_ms = String((i % 2) * 1000 + 160)
+            }
             if (i === 80)
               row.growth = '8124 node.exe [whiteui] · 1800 МиБ · рост с 400 МиБ'
             if (!old && i % 2 === 0) {
@@ -201,9 +211,10 @@ export function installTestClient(version) {
             }
             return row
           })
-          const events = [[66, 'cpu', 97.4], [80, 'mark'], [81, 'game'], [130, 'work']]
+          const disk = old ? [] : [[40, 'disk_latency', 125.5], [42, 'disk', 96]]
+          const events = [...disk, [66, 'cpu', 97.4], [80, 'mark'], [81, 'game'], [130, 'work']]
             .map(([at, kind, value = null]) => ({ at, kind, value, utc: utc(at) }))
-          const page = { start, count: samples, rows, events, marks: [80], has_docker: !old }
+          const page = { start, count: samples, rows, events, marks: [80], has_docker: !old, has_disk: !old }
           if (live)
             return { ...page, session: diagnostics.files, first: 0, file: null, files: [] }
           return { ...page, file: old ? older : file, files: [file, older] }

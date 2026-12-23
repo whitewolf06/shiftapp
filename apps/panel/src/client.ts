@@ -1,9 +1,11 @@
 import type { AgentSettings, AgentState } from './agents'
 import type { ApplicationAction, ApplicationState } from './applications'
+import type { DriveValues } from './drive'
 import type { Policies, PolicyAction } from './policies'
 import type { Automation, Settings } from './rules'
 import { validAgents } from './agents'
 import { validApps } from './applications'
+import { validDrive } from './drive'
 import { validPolicies } from './policies'
 import { validRules } from './rules'
 
@@ -72,7 +74,7 @@ const loads = ['cpu_pct', 'gpu_pct', 'wsl_cpu_pct', 'group_cpu_pct', 'node_cpu_p
 const sizes = ['ram_available_mib', 'ram_total_mib', 'commit_free_mib', 'vram_used_mib', 'vram_total_mib',
   'wsl_ws_mib', 'group_ws_mib', 'node_ws_mib', 'foreground_ws_mib'] as const
 const temperatures = ['cpu_temp_c', 'gpu_temp_c'] as const
-type Reading = Record<typeof loads[number] | typeof sizes[number] | typeof temperatures[number], number | null> & {
+type Reading = DriveValues<number | null> & Record<typeof loads[number] | typeof sizes[number] | typeof temperatures[number], number | null> & {
   growth?: string | null
   top_cpu?: string | null
   branches?: string | null
@@ -183,7 +185,7 @@ const identity = (x: unknown): x is Identity => record(x) && integer(x.pid) && x
   && typeof x.creation === 'string' && /^\d{1,20}$/.test(x.creation)
 function reading(x: unknown): x is Reading {
   return record(x) && ['growth', 'top_cpu', 'branches', 'cores', 'outside', 'outside_docker'].every(k => x[k] == null || typeof x[k] === 'string')
-    && loads.every(key => percent(x[key])) && sizes.every(key => memory(x[key]))
+    && validDrive(x) && loads.every(key => percent(x[key])) && sizes.every(key => memory(x[key]))
     && temperatures.every(key => x[key] === null || Number.isFinite(x[key]))
 }
 
