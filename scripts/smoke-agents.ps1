@@ -1,14 +1,21 @@
 #requires -Version 7.0
 [CmdletBinding()]
-param([string]$Exe=(Join-Path $PSScriptRoot '../target/release/shift-core.exe'))
+param(
+    [string]$Exe=(Join-Path $PSScriptRoot '../target/release/shift-core.exe'),
+    [string]$ClientExe
+)
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $exePath=(Resolve-Path -LiteralPath $Exe).ProviderPath
 $adapter=Join-Path (Split-Path -Parent $exePath) 'shift-mcp.exe'
+$client=if($ClientExe){(Resolve-Path -LiteralPath $ClientExe).ProviderPath}else{$adapter}
 $dir=Join-Path $PSScriptRoot ('../target/agents-smoke/'+[Guid]::NewGuid().ToString('N'))
 $dir=[IO.Directory]::CreateDirectory($dir).FullName
 $settings=Join-Path $dir 'agents-v1.json'
 [IO.File]::WriteAllText($settings,'{"enabled":true,"log":"off"}')
+# Previous session ended during a disk incident. Use only the disposable data directory.
+$history = '[{"at_ms":1000,"end_ms":null,"cause":"disk","game":true,"limited":1,"failed":0,"outcome":"active","sample":{"cpu":33,"free_mib":4608,"disk":{"busy":98,"queue":3.2,"read_ms":61,"write_ms":22}}}]'
+[IO.File]::WriteAllText((Join-Path $dir 'guard-v1.json'),$history)
 if (-not ('ShiftAgentSmoke.Native' -as [type])) {
     Add-Type -Namespace ShiftAgentSmoke -Name Native -MemberDefinition @'
 [System.Runtime.InteropServices.DllImport("user32.dll")]
@@ -52,7 +59,7 @@ try {
     $initial=Wait-CoreFile 'ready.json'
     if($initial.pid -ne $core.Id -or $initial.mode -ne 'work' -or $initial.error){throw 'Unexpected test core'}
     $window=[IntPtr][long]$initial.hwnd
-    $info=[Diagnostics.ProcessStartInfo]::new($adapter)
+    $info=[Diagnostics.ProcessStartInfo]::new($client)
     $info.UseShellExecute=$false
     $info.CreateNoWindow=$true
     $info.RedirectStandardInput=$true
@@ -66,6 +73,10 @@ try {
     $payload=@{operation='build';workers=1;ram_mib=128;job='example';project='demo'}
     $a=Invoke-ShiftTool 'request_resources' $payload
     if($a.mode -ne 'work' -or $a.decision -ne 'allow'){throw "Check headroom: $($a.reason)"}
+    if($a.ticket -notmatch '^[a-f0-9]{32}$' -or $a.runner -ne $adapter -or $a.launch -notmatch '--run'){throw 'Missing local runner'}
+    # A harmless process using the already isolated skill installation.
+    & $adapter --test-dir $dir --run $a.ticket '--' $adapter --test-dir $dir --install-skill *> $null
+    if($LASTEXITCODE){throw 'Managed launch failed'}
     $end=Invoke-ShiftTool 'release_resources' @{job='example'}
     if(!$end.released){throw 'Unreleased reservation'}
     Send-Mode 102
@@ -81,11 +92,22 @@ try {
     if(!(Test-Path -LiteralPath (Join-Path $dir 'test-home/.agents/skills/shiftapp/SKILL.md'))){throw 'No skill'}
     $peer.Refresh()
     $ms=$peer.TotalProcessorTime.TotalMilliseconds
+    $core.Refresh()
+    $idle=$core.TotalProcessorTime.TotalMilliseconds
     Start-Sleep -Seconds 5
     $peer.Refresh()
+    $core.Refresh()
+    $coreMs=$core.TotalProcessorTime.TotalMilliseconds-$idle
+    $peerMs=$peer.TotalProcessorTime.TotalMilliseconds-$ms
+    $guard=(Invoke-ShiftTool 'get_status' @{}).guard
+    $prior=@($guard.incidents|Where-Object { $_.at_ms -eq 1000 })
+    if($guard.log_error -or $prior.Count -ne 1 -or $prior[0].outcome -ne 'interrupted' -or
+       $prior[0].sample.disk.read_ms -ne 61 -or $null -eq $guard.sample.free_mib){throw 'MCP incident or measurement missing'}
     [pscustomobject]@{version=$init.result.serverInfo.version;decisions=@($a.decision,$b.decision,$c.decision)
-        latency_ms=$latency; adapter_idle_cpu_ms_5s=($peer.TotalProcessorTime.TotalMilliseconds-$ms)
-        adapter_ws_mib=[math]::Round($peer.WorkingSet64/1MB,2);journal='off';folder=$dir} | ConvertTo-Json
+        latency_ms=$latency; adapter_idle_cpu_ms_5s=$peerMs
+        core_idle_cpu_ms_5s=$coreMs;core_ws_mib=[math]::Round($core.WorkingSet64/1MB,2)
+        prior=$prior[0].outcome;sample=$guard.sample
+        adapter_ws_mib=[math]::Round($peer.WorkingSet64/1MB,2);journal='off';folder=$dir} | ConvertTo-Json -Depth 5
 } finally {
     if($peer -and !$peer.HasExited){$peer.StandardInput.Close();$null=$peer.WaitForExit(3000)}
     if($core -and !$core.HasExited -and $window -ne [IntPtr]::Zero){Send-Mode 104;$null=$core.WaitForExit(5000)}

@@ -53,6 +53,10 @@ fn main() {
     assert!(start["data"]["active"] == false && start["data"]["busy"] == false);
     assert_eq!(start["data"]["agents"]["enabled"], false);
     assert_eq!(start["data"]["agents"]["log"], "off");
+    let guard = &start["data"]["agents"]["guard"];
+    assert!(guard["sample"].is_object());
+    assert!(guard["incidents"].is_array());
+    assert!(guard["log_error"].is_boolean());
     let agents = |id, enabled, log: &str| {
         request(
             id,

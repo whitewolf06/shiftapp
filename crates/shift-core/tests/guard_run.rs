@@ -141,7 +141,10 @@ fn real_runner_limits_only_its_group_restores_and_forwards_exit_code() {
         assert_eq!(b.rows(Instant::now())[0]["limited"], true);
         assert_eq!(b.protect(false), (0, 0));
         assert_eq!(query(&id), (2, 0));
+        // Work admitted this task. It must still be protected after entering Game.
+        b.game = true;
         assert_eq!(b.protect(true), (1, 0));
+        assert_eq!(query(&id), (2, 500));
         request.command = Command::Release { job: "test".into() };
         let released = b.handle(&request, None, Instant::now()).unwrap();
         assert_eq!(released["released"], true);
