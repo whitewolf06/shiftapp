@@ -19,6 +19,11 @@ const FIELDS: &[&str] = &[
     "mark",
     "cpu_pct",
     "gpu_pct",
+    "disk_c_busy_pct",
+    "disk_c_queue",
+    "disk_c_read_ms",
+    "disk_c_write_ms",
+    "disk_c_age_ms",
     "group_cpu_pct",
     "group_alive",
     "group_ws_mib",
@@ -122,8 +127,8 @@ impl Columns {
         out
     }
 
-    fn has_docker(&self) -> bool {
-        self.0.iter().any(|(_, key)| *key == "docker")
+    fn has(&self, field: &str) -> bool {
+        self.0.iter().any(|(_, key)| *key == field)
     }
 }
 
@@ -168,7 +173,8 @@ fn window(text: &str, at: Option<usize>, wide: bool) -> io::Result<Value> {
     let rows: Vec<_> = page.into_iter().map(|row| columns.row(row)).collect();
     Ok(
         json!({"start":start,"count":count,"marks":index.marks,"rows":rows,
-        "events":index.events(0), "has_docker":columns.has_docker()}),
+        "events":index.events(0), "has_docker":columns.has("docker"),
+        "has_disk":columns.has("disk_c_busy_pct")}),
     )
 }
 
@@ -212,7 +218,7 @@ impl Recent {
         let marks: Vec<_> = self.index.marks.iter().filter(|&&m| m >= first).collect();
         json!({"file":null,"files":[],"session":session,"first":first,"start":start,
             "count":self.count,"marks":marks,"events":self.index.events(first),
-            "has_docker":true,"rows":rows})
+            "has_docker":true, "has_disk":self.columns.as_ref().is_some_and(|c| c.has("disk_c_busy_pct")), "rows":rows})
     }
 }
 
@@ -276,6 +282,9 @@ mod tests {
         assert_eq!(full["rows"].as_array().unwrap().len(), WINDOW);
         let file = window(&csv, Some(399), true).unwrap();
         assert_eq!(file["rows"], full["rows"]);
+        assert_eq!(file["has_disk"], false);
+        assert_eq!(full["has_disk"], false);
+        assert!(file["rows"][0].get("disk_c_busy_pct").is_none());
         assert_eq!(file["events"][1]["at"], 105);
         assert_eq!(delta["events"][0]["kind"], "cpu");
     }

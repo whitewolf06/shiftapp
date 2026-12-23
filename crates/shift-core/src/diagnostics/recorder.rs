@@ -18,6 +18,8 @@ pub(super) struct Sample {
     #[serde(flatten)]
     system: Reading,
     #[serde(flatten)]
+    drive: super::drive::Drive,
+    #[serde(flatten)]
     gpu: GpuReading,
     cpu_temp_c: Option<f32>,
     docker: Option<String>,
@@ -99,8 +101,10 @@ impl Capture {
 
     fn write(&mut self, shared: &Shared, mark: bool) -> io::Result<()> {
         let (docker_elapsed_ms, docker, outside_docker) = self.docker.take(self.start);
+        let disk = self.context.meters.disk();
         let now = Instant::now();
         let mut sample = Sample {
+            drive: super::drive::Drive::sample(disk, now),
             docker,
             outside_docker,
             docker_elapsed_ms,

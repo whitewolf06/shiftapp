@@ -7,6 +7,7 @@ mod tests;
 use crate::{agent_hub::Dashboard, popup::Meters, window};
 pub use history::Events;
 use history::{Incident, KEEP, Outcome};
+pub(crate) use pressure::Disk;
 pub use pressure::Sample;
 use pressure::{Change, Detector};
 use serde_json::{Value, json};
@@ -14,19 +15,24 @@ use std::{
     path::Path,
     sync::mpsc::{self, Sender},
     thread,
-    time::{Duration, SystemTime, UNIX_EPOCH},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
 #[derive(Default)]
 pub struct Guard {
     detector: Detector,
     sample: Sample,
+    measured: Option<Instant>,
     pub rows: Events,
     pub error: bool,
     pub notice: Option<String>,
 }
 
 impl Guard {
+    pub fn disk(&self) -> Option<(Instant, Disk)> {
+        Some((self.measured?, self.sample.disk?))
+    }
+
     pub fn snapshot(&self, count: usize) -> Value {
         json!({
             "active":self.detector.active,
@@ -43,6 +49,7 @@ impl Guard {
         at_ms: u64,
     ) -> bool {
         self.sample = sample;
+        self.measured = Some(Instant::now());
         let change = self.detector.observe(sample);
         let (limited, failed) = budget.protect(self.detector.active.is_some());
         match change {

@@ -54,6 +54,57 @@ fn wait(diag: &Diagnostics, condition: impl Fn(&Status) -> bool) {
 }
 
 #[test]
+fn disk_flows_from_guard_to_status_live_tail_and_archived_incidents() {
+    let folder = Folder::new();
+    let work = State::default();
+    let d = Diagnostics::new(&folder.0);
+    let disk = crate::guard::Disk {
+        busy: 97,
+        queue: 2.5,
+        read_ms: Some(125.5),
+        write_ms: None,
+    };
+    work.agents.guard_update(
+        crate::guard::Sample {
+            disk: Some(disk),
+            ..Default::default()
+        },
+        0,
+    );
+    d.start(&work, false);
+    wait(&d, |s| s.samples >= 1);
+    let latest = serde_json::to_value(d.status().latest).unwrap();
+    assert_eq!(latest["disk_c_busy_pct"], 97);
+    assert!(latest["disk_c_age_ms"].is_number());
+    let (send, rx) = mpsc::channel();
+    d.recent(None, 0, move |value| send.send(value).unwrap());
+    let live = rx.recv_timeout(Duration::from_secs(3)).unwrap().unwrap();
+    d.stop();
+    drop(d);
+    let archive = history::read(&folder.0.join("diagnostics"), None, None, true).unwrap();
+    for data in [live, archive] {
+        assert_eq!(data["has_disk"], true);
+        let row = &data["rows"][0];
+        assert_eq!(row["disk_c_busy_pct"], "97");
+        assert_eq!(row["disk_c_queue"], "2.5");
+        assert_eq!(row["disk_c_read_ms"], "125.5");
+        assert!(row.get("disk_c_write_ms").is_none());
+        assert!(row["disk_c_age_ms"].is_string());
+        let events = data["events"].as_array().unwrap();
+        assert!(
+            events
+                .iter()
+                .any(|e| e["kind"] == "disk" && e["value"] == 97.0)
+        );
+        assert!(
+            events
+                .iter()
+                .any(|e| e["kind"] == "disk_latency" && e["value"] == 125.5)
+        );
+    }
+}
+
+#[test]
 fn manual_spans_modes_auto_only_on_successful_edges_and_never_restarts_after_stop() {
     let folder = Folder::new();
     let work = State::default();

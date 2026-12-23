@@ -145,6 +145,15 @@ fn main() {
             assert_eq!(d["latest"]["group_alive"], 2);
             assert!(d["latest"]["outside"].is_string());
             assert!(d["latest"]["ram_available_mib"].is_number());
+            for key in [
+                "disk_c_busy_pct",
+                "disk_c_queue",
+                "disk_c_read_ms",
+                "disk_c_write_ms",
+                "disk_c_age_ms",
+            ] {
+                assert!(d["latest"].get(key).is_some(), "missing {key}");
+            }
             assert!(d["bytes"].as_u64().unwrap() > 0);
             sampled = true;
             break;
@@ -157,6 +166,7 @@ fn main() {
     let live = request(505, json!({"kind":"recent", "session":null, "after":0}));
     let now = &live["data"];
     assert!(now["session"].is_number() && now["has_docker"] == true);
+    assert_eq!(now["has_disk"], true);
     assert_eq!(now["marks"].as_array().unwrap().len(), 1);
     assert!(
         now["rows"]
@@ -187,6 +197,7 @@ fn main() {
             .any(|e| e["kind"] == "mark")
     );
     assert_eq!(history["data"]["has_docker"], true);
+    assert_eq!(history["data"]["has_disk"], true);
     assert_eq!(history["data"]["marks"].as_array().unwrap().len(), 1);
     assert!(
         history["data"]["rows"]

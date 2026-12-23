@@ -25,6 +25,10 @@ struct Live {
 pub struct Dashboard(Arc<Mutex<Live>>);
 
 impl Dashboard {
+    pub fn disk(&self) -> Option<(Instant, crate::guard::Disk)> {
+        self.lock().guard.disk()
+    }
+
     pub fn guard_update(&self, sample: Sample, now: u64) -> bool {
         let mut live = self.lock();
         let Live { guard, budget, .. } = &mut *live;

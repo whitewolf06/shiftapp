@@ -13,7 +13,7 @@ pub(super) struct Incident {
 #[derive(Default)]
 pub(super) struct Index {
     events: VecDeque<Incident>,
-    peaks: [Option<Incident>; 3],
+    peaks: [Option<Incident>; 5],
     pub marks: VecDeque<usize>,
     elapsed: Option<u64>,
     game: Option<bool>,
@@ -93,15 +93,21 @@ impl Index {
                 .zip(self.cpu)
                 .is_some_and(|(n, last)| n >= 70.0 && n - last >= 35.0);
         self.cpu = cpu;
+        let latency = number("disk_c_read_ms")
+            .into_iter()
+            .chain(number("disk_c_write_ms"))
+            .reduce(f64::max);
         for (i, (kind, reading, threshold)) in [
             ("cpu", cpu, 90.0),
             ("gpu", number("gpu_pct"), 95.0),
             ("ram", ram, 90.0),
+            ("disk", number("disk_c_busy_pct"), 95.0),
+            ("disk_latency", latency, 50.0),
         ]
         .into_iter()
         .enumerate()
         {
-            let current = reading.filter(|&v| v <= 100.0);
+            let current = reading.filter(|&v| kind == "disk_latency" || v <= 100.0);
             if (reset || current.is_none_or(|v| v < threshold - 5.0))
                 && let Some(peak) = self.peaks[i].take()
             {
@@ -122,6 +128,43 @@ impl Index {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn disk_peaks_coalesce_until_a_gap_and_delay_can_come_from_either_direction() {
+        let mut index = super::Index::default();
+        for (i, (busy, read, write)) in [
+            ("95", "50", ""),
+            ("100", "26", "117"),
+            ("100", "26", "117"),
+            ("", "", ""),
+            ("96", "0", "51"),
+            ("101", "NaN", "-1"),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            index.observe(i, |key| match key {
+                "disk_c_busy_pct" => Some(busy),
+                "disk_c_read_ms" => Some(read),
+                "disk_c_write_ms" => Some(write),
+                _ => None,
+            });
+        }
+        let peaks: Vec<_> = index
+            .events(0)
+            .into_iter()
+            .map(|e| (e.at, e.kind, e.value.unwrap()))
+            .collect();
+        assert_eq!(
+            peaks,
+            [
+                (1, "disk", 100.),
+                (1, "disk_latency", 117.),
+                (4, "disk", 96.),
+                (4, "disk_latency", 51.)
+            ]
+        );
+    }
+
     use super::*;
 
     #[test]

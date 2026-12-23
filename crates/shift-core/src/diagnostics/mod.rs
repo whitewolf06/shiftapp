@@ -1,4 +1,5 @@
 //! One writer for diagnostics. Idle means a blocking receive, no timer or GPU handle.
+mod drive;
 mod gpu;
 mod history;
 mod incidents;
@@ -41,6 +42,7 @@ pub(crate) struct Status {
 
 #[derive(Clone)]
 struct Context {
+    meters: crate::agent_hub::Dashboard,
     game: bool,
     members: Vec<(u32, u64)>,
     rules: Option<Arc<sensors::Rules>>,
@@ -49,6 +51,7 @@ impl From<&State> for Context {
     fn from(s: &State) -> Self {
         Self {
             game: s.active,
+            meters: s.agents.clone(),
             members: s
                 .members
                 .iter()
