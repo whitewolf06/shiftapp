@@ -1,7 +1,9 @@
 #![windows_subsystem = "windows"]
+mod icons;
 mod lifetime;
 mod link;
 mod picker;
+mod profile;
 
 use link::Link;
 use serde_json::{Value, json};
@@ -113,21 +115,11 @@ fn main() {
                 }
                 builder.build()
             };
-            // Windows can keep an Edge profile busy briefly after the window
-            // has closed. Only retry that specific error, with bounded storage.
-            let mut result = make_window("WebView2");
-            for slot in 1..=3 {
-                match &result {
-                    Err(e) if e.to_string().contains("0x800700AA") => {
-                        if testing {
-                            eprintln!("Profile busy, trying slot {slot}");
-                        }
-                        result = make_window(&format!("WebView2-{slot}"));
-                    }
-                    _ => break,
-                }
-            }
-            let window = result?;
+            let slot = env::var("SHIFTAPP_PANEL_SLOT")
+                .ok()
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(0);
+            let window = profile::open(slot, make_window, testing)?;
             if testing {
                 eprintln!("WebView {:?}", start.elapsed());
             }

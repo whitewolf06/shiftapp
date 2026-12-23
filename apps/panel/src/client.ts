@@ -159,7 +159,7 @@ type Request =
   | ({ kind: 'confirmserver', scan: number } & Identity)
 type Signal = 'painted' | 'loaded'
 interface Tauri {
-  core: { invoke: (command: string, args: { request: Request | { kind: Signal | 'servers' | 'projects' | 'containers' | 'containerstats' | 'outside' | 'applist', error?: string } }) => Promise<unknown> }
+  core: { invoke: (command: string, args: { request: Request | { kind: Signal | 'servers' | 'projects' | 'containers' | 'containerstats' | 'outside' | 'applist' | 'appicons', error?: string } }) => Promise<unknown> }
   window: { getCurrentWindow: () => DesktopWindow }
 }
 declare global {

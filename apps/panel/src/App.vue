@@ -31,8 +31,14 @@ const shortcuts = [['Работа', 'F9', 1], ['Сменить режим', 'F10
 const maximized = ref(false)
 const help = ref(false)
 
-async function resize() {
+async function checkMaximized() {
   maximized.value = Boolean(await control('isMaximized'))
+}
+let resizeTimer: number | undefined
+function resize() {
+  window.clearTimeout(resizeTimer)
+  if (!document.hidden)
+    resizeTimer = window.setTimeout(checkMaximized, 80)
 }
 function keydown(e: KeyboardEvent) {
   if (e.key === 'Escape' && !help.value && changed.value)
@@ -45,11 +51,14 @@ watch(page, async () => {
   document.querySelector('main')?.scrollTo(0, 0)
 })
 onMounted(() => {
-  void resize()
+  void checkMaximized()
+  document.addEventListener('visibilitychange', resize)
   window.addEventListener('resize', resize)
   window.addEventListener('keydown', keydown)
 })
 onUnmounted(() => {
+  window.clearTimeout(resizeTimer)
+  document.removeEventListener('visibilitychange', resize)
   window.removeEventListener('resize', resize)
   window.removeEventListener('keydown', keydown)
 })

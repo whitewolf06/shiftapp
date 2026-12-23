@@ -15,7 +15,7 @@ use Item::*;
 
 const ITEMS: [Item; 8] = [Work, Game, Projects, Group, Review, Exit, More, Close];
 
-#[derive(Default, Clone)]
+#[derive(Default, Clone, PartialEq, Eq)]
 pub(super) struct View {
     pub dpi: u32,
     pub light: bool,

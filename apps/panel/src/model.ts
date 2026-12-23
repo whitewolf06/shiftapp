@@ -57,13 +57,19 @@ export const history = shallowRef<{ at: number, cpu: number | null, ram: number 
 
 // Keep the project table current without sampling every process on other pages.
 let projectsDirty = false
+let firstInventory: Promise<void> | undefined
+
+function needsProjects() {
+  return page.value === 'projects'
+    || (!policies.value?.node.enabled && (selected.value.length > 0 || watched.value.length > 0))
+}
 
 export function navigate(next: Page, focus: string | null = null) {
   if (page.value !== next)
     reset()
   opened.value = focus
   page.value = next
-  if (next === 'projects' && (projectsDirty || focus?.startsWith('search:')))
+  if (next === 'projects' && (projectsDirty || (current.value && !sampled.value && !loading.value) || focus?.startsWith('search:')))
     void refresh()
 }
 
@@ -96,8 +102,14 @@ function read(state: Status) {
       void refresh()
   }
   connectionError.value = ''
-  if (previous?.active && !state.active)
-    void refresh()
+  if (!previous && needsProjects())
+    firstInventory = refresh()
+  if (previous?.active && !state.active) {
+    if (needsProjects())
+      void refresh()
+    else
+      projectsDirty = true
+  }
 }
 
 function message(e: unknown) {
@@ -222,23 +234,30 @@ export function usePanel() {
   })
   let interval: number | undefined
   let stopped = false
+  function visibility() {
+    window.clearInterval(interval)
+    if (!document.hidden && !stopped) {
+      void poll()
+      interval = window.setInterval(poll, 1000)
+    }
+  }
   onMounted(async () => {
     const first = poll()
-    const inventory = refresh()
+    document.addEventListener('visibilitychange', visibility)
+    if (!document.hidden)
+      interval = window.setInterval(poll, 1000)
     await frame('painted')
     await first
     if (stopped)
       return
-    interval = window.setInterval(() => {
-      if (!document.hidden)
-        void poll()
-    }, 1000)
-    await inventory
+    await firstInventory
+    firstInventory = undefined
     if (!stopped)
       await frame('loaded')
   })
   onUnmounted(() => {
     stopped = true
+    document.removeEventListener('visibilitychange', visibility)
     window.clearInterval(interval)
   })
 }

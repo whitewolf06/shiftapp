@@ -1,4 +1,4 @@
-//! Private, top-down 32-bit GDI surfaces. No allocations retained between frames.
+//! Private, top-down 32-bit GDI surfaces. Only a completed frame can be reused.
 use super::{HEIGHT, WIDTH, raster::Canvas, text::Text};
 use std::ptr;
 use windows::{Win32::Graphics::Gdi::*, core::Owned};
@@ -106,7 +106,7 @@ pub(super) fn render(
     dpi: u32,
     background: impl FnOnce(&mut Canvas),
     text: impl FnOnce(&mut Text) -> Option<()>,
-) -> Option<()> {
+) -> Option<Dib> {
     if target.is_invalid() || !(48..=768).contains(&dpi) {
         return None;
     }
@@ -121,7 +121,13 @@ pub(super) fn render(
     };
     background(&mut canvas);
     text(&mut Text::create(target, canvas)?)?;
+    Some(frame)
+}
+
+pub(super) fn present(target: HDC, frame: &Dib, dpi: u32) -> bool {
+    let px = |n: i32| (n * dpi as i32 + 48) / 96;
+    let (w, h) = (px(WIDTH), px(HEIGHT));
     // SAFETY: the software writes have ended, and the caller's target and
     // the frame's selected DIB remain valid for the blit.
-    unsafe { BitBlt(target, 0, 0, w, h, Some(frame.dc()), 0, 0, SRCCOPY).ok() }
+    unsafe { BitBlt(target, 0, 0, w, h, Some(frame.dc()), 0, 0, SRCCOPY).is_ok() }
 }

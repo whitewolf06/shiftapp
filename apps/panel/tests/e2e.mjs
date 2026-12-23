@@ -47,10 +47,27 @@ async function verifyPanel() {
     }
     await page.waitForFunction(() => window.fixture.actions.includes('loaded'))
     assert.deepEqual(await page.evaluate(() => window.fixture.actions.filter(k => k !== 'status')),
-      ['projects', 'painted', 'loaded'])
+      ['painted', 'loaded'])
     assert.equal(await page.evaluate(() => document.fonts.check('14px "Legato Sans Core"')), true)
+    await page.evaluate(() => {
+      Object.defineProperty(document, 'hidden', { configurable: true, value: true })
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
+    const callsBefore = await page.evaluate(() => window.fixture.actions.length)
+    await page.waitForTimeout(1100)
+    assert.equal(await page.evaluate(() => window.fixture.actions.length), callsBefore)
+    const sizes = await page.evaluate(() => {
+      Reflect.deleteProperty(document, 'hidden')
+      document.dispatchEvent(new Event('visibilitychange'))
+      for (let i = 0; i < 30; i++)
+        window.dispatchEvent(new Event('resize'))
+      return window.fixture.sizes
+    })
+    assert.equal(await page.evaluate(() => window.fixture.actions.length), callsBefore + 1)
+    await page.waitForFunction(n => window.fixture.sizes === n + 1, sizes)
     await page.getByTestId('projects').click()
     await expect(check('Проект не определён')).toBeDisabled()
+    assert.equal(await page.evaluate(() => window.fixture.actions.filter(k => k === 'projects').length), 1)
     await check('whiteui').first().click()
     await page.getByTestId('expand-8124').click()
     assert.equal(await page.getByTestId('process-9912').evaluate(el => el.tagName), 'LABEL')

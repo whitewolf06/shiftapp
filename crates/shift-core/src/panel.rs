@@ -10,7 +10,7 @@ use serde_json::Value;
 use std::{
     process::{Child, Command as Process, Stdio},
     sync::mpsc::Receiver,
-    time::Duration,
+    time::{Duration, Instant},
 };
 use windows::Win32::{
     Foundation::{HWND, LPARAM},
@@ -31,6 +31,8 @@ struct Connection {
 #[derive(Default)]
 pub(crate) struct Panel {
     generation: u64,
+    slot: u8,
+    disconnected: Option<Instant>,
     connection: Option<Connection>,
 }
 
@@ -50,7 +52,12 @@ impl Panel {
                 return Ok(());
             }
         }
-        self.connection = None;
+        let reopening = self.connection.take().is_some()
+            || self
+                .disconnected
+                .take()
+                .is_some_and(|t| t.elapsed() < Duration::from_secs(10));
+        self.slot = if reopening { (self.slot + 1) % 4 } else { 0 };
         self.generation += 1;
         let path = std::env::current_exe()
             .map_err(|e| e.to_string())?
@@ -60,6 +67,7 @@ impl Panel {
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
             .env("SHIFTAPP_PANEL_DIR", &config.dir)
+            .env("SHIFTAPP_PANEL_SLOT", self.slot.to_string())
             // The panel uses only packaged content and small two-dimensional charts.
             // This setting is scoped to its embedded runtime, never the user's browser.
             .env("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS","--disable-gpu --disable-background-networking --no-first-run --disable-sync --disable-extensions")
@@ -133,6 +141,7 @@ impl App {
     fn ui_disconnected(&mut self) {
         let starting = self.panel.loading();
         self.panel.connection = None;
+        self.panel.disconnected = Some(Instant::now());
         if starting && !self.exiting {
             if let Some(p) = &self.popup {
                 p.finish_opening();

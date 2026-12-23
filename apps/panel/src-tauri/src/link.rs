@@ -18,6 +18,7 @@ type Pending = Arc<Mutex<HashMap<u64, mpsc::SyncSender<Answer>>>>;
 
 #[derive(Clone)]
 pub struct Link {
+    icons: Arc<crate::icons::Catalog>,
     pending: Pending,
     id: Arc<AtomicU64>,
     output: mpsc::SyncSender<Value>,
@@ -67,6 +68,7 @@ impl Link {
             app.exit(0);
         });
         Self {
+            icons: Default::default(),
             pending,
             output,
             id: Arc::new(AtomicU64::new(1)),
@@ -74,6 +76,10 @@ impl Link {
     }
 
     pub fn call(&self, request: Value) -> Answer {
+        if request["kind"] == "appicons" {
+            return Ok(self.icons.images());
+        }
+        let listing = request["kind"] == "applist";
         let confirm = request["kind"] == "confirmserver";
         let transition = matches!(request["kind"].as_str(), Some("game" | "work"));
         let id = self.id.fetch_add(1, Ordering::Relaxed);
@@ -107,6 +113,9 @@ impl Link {
                     })
             });
         self.pending.lock().unwrap().remove(&id);
+        if let Ok(data) = &result {
+            self.icons.observe(listing, data);
+        }
         result
     }
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { heavy, rows, update, validApps, validList, visibleRows } from '../src/applications'
+import { heavy, iconMap, rows, update, validApps, validList, visibleRows } from '../src/applications'
 import { consumers } from '../src/outside'
 
 const code = 'C:\\Tools\\Code.exe'
@@ -7,6 +7,13 @@ const other = 'D:\\Apps\\Code.exe'
 const live = [code, other].map(path => ({ path, cpu: 2.4, ram: 1024, count: 1, eco: true }))
 
 describe('правила приложений', () => {
+  it('принимает локальные PNG только для полных путей и различает одноимённые программы', () => {
+    const png = 'data:image/png;base64,YWJj'
+    expect(iconMap({ [code]: png, [other]: 'https://example.org/logo.png', 'Code.exe': png })).toEqual(new Map([[code, png]]))
+    expect(iconMap({ [code]: 'data:image/svg+xml;base64,YWJj' }).size).toBe(0)
+    expect(iconMap(null).size).toBe(0)
+  })
+
   it('сравнивает общую нагрузку с порогами и убирает игры из тяжёлых', () => {
     const app = { path: 'C:\\Tools\\Blender.exe', cpu: 2, count: 8, ram: 0, eco: true }
     const atThreshold = { ...app, cpu: 0.1, ram: 512 * 1024 * 1024 }

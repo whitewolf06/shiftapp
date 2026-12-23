@@ -2556,8 +2556,10 @@ dependencies = [
 
 [[package]]
 name = "shift-ui"
-version = "0.18.1"
+version = "0.18.2"
 dependencies = [
+ "base64 0.22.1",
+ "png 0.17.16",
  "serde_json",
  "tauri",
  "tauri-build",

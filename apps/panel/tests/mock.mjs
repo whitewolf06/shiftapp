@@ -83,12 +83,17 @@ export function installTestClient(version) {
       id, started, cpu: [73.7, 52.8, 9.1, 0, null, 0.9][i], ram: [345e6, 154e6, 1.3e9, 215e6, null, 76e6][i],
     })),
   }
-  window.fixture = { state, list, actions, containers, stats, servers, applications, scan: 0 }
+  if (location.hash === '#failed')
+    state.watch = ['C:\\Example\\whiteui']
+  window.fixture = { state, list, actions, containers, stats, servers, applications, scan: 0, sizes: 0 }
   window.__TAURI__ = {
     window: {
       getCurrentWindow: () => ({
         close: () => actions.push('close'),
-        isMaximized: () => false,
+        isMaximized: () => {
+          window.fixture.sizes++
+          return false
+        },
         toggleMaximize: () => actions.push('maximize'),
         minimize: () => actions.push('minimize'),
       }),
@@ -209,6 +214,26 @@ export function installTestClient(version) {
           Object.assign(state.agents, request.settings)
         if (kind === 'applist')
           return structuredClone(window.fixture.applications)
+        if (kind === 'appicons') {
+          const icons = {}
+          const canvas = document.createElement('canvas')
+          canvas.width = canvas.height = 48
+          const ctx = canvas.getContext('2d')
+          const badges = [['#2274c7', '‹›'], ['#088769', 'C'], ['#2797cb', 'T'], ['#d76924', 'B']]
+          for (const [i, [color, label]] of badges.entries()) {
+            ctx.clearRect(0, 0, 48, 48)
+            ctx.beginPath()
+            ctx.roundRect(1, 1, 46, 46, 12)
+            ctx.fillStyle = color
+            ctx.fill()
+            ctx.fillStyle = 'white'
+            ctx.font = 'bold 29px Segoe UI'
+            ctx.textAlign = 'center'
+            ctx.fillText(label, 24, 34)
+            icons[applications[i].path] = canvas.toDataURL()
+          }
+          return icons
+        }
         if (kind === 'applications') {
           if (state.active)
             throw new Error('Режим игры')

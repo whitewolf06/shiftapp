@@ -241,5 +241,6 @@ impl Drop for Popup {
             let _ = DestroyWindow(self.hwnd);
         }
         SURFACE.set(None);
+        paint::clear();
     }
 }

@@ -23,6 +23,17 @@ export function validList(list: unknown): list is LiveApp[] {
     && typeof item.cpu === 'number' && Number.isFinite(item.cpu) && item.cpu >= 0)
 }
 
+export function iconMap(value: unknown) {
+  const icons = new Map<string, string>()
+  if (obj(value)) {
+    for (const [key, image] of Object.entries(value)) {
+      if (path(key) && typeof image === 'string' && image.length < 32768 && /^data:image\/png;base64,[\w+/]+=*$/.test(image))
+        icons.set(key, image)
+    }
+  }
+  return icons
+}
+
 export function update(rules: ApplicationRule[], image: string, mode: Mode | 'off'): ApplicationRule[] {
   const next = rules.filter(r => r.path !== image)
   if (mode !== 'off')

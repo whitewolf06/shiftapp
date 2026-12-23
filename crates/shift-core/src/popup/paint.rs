@@ -2,11 +2,14 @@
 mod dib;
 mod glyph;
 mod raster;
+#[cfg(test)]
+mod tests;
 mod text;
 
 use super::{HEIGHT, Item, View, WIDTH};
 use glyph::{Glyph, icon};
 use raster::{Canvas, mix};
+use std::cell::RefCell;
 use text::{Style::*, Text};
 use windows::Win32::Graphics::Gdi::HDC;
 
@@ -52,7 +55,31 @@ struct Frame<'a> {
     mode: u32,
 }
 
+// A fresh popup has no CPU delta yet. Reuse only its exact first frame.
+// Timers, hover and keyboard focus never evict it. No GDI borrow across a blit.
+thread_local! {
+    static FIRST: RefCell<Option<(View, dib::Dib)>> = const { RefCell::new(None) };
+}
+
+pub(super) fn clear() {
+    FIRST.take();
+}
+
 pub(super) fn draw(dc: HDC, view: &View) -> bool {
+    let initial = view.cpu.is_none()
+        && view.dpi <= 192
+        && view.hover.is_none()
+        && view.focus.is_none()
+        && !view.opening
+        && !view.busy;
+    if initial
+        && let Some((key, image)) = FIRST.take()
+        && &key == view
+        && dib::present(dc, &image, view.dpi)
+    {
+        FIRST.set(Some((key, image)));
+        return true;
+    }
     let palette = if view.light { &LIGHT } else { &DARK };
     let frame = Frame {
         view,
@@ -63,7 +90,14 @@ pub(super) fn draw(dc: HDC, view: &View) -> bool {
             palette.work
         },
     };
-    dib::render(dc, view.dpi, |c| frame.surface(c), |t| frame.labels(t)).is_some()
+    let Some(image) = dib::render(dc, view.dpi, |c| frame.surface(c), |t| frame.labels(t)) else {
+        return false;
+    };
+    let shown = dib::present(dc, &image, view.dpi);
+    if initial && shown {
+        FIRST.set(Some((view.clone(), image)));
+    }
+    shown
 }
 
 impl Frame<'_> {

@@ -3,12 +3,13 @@ import type { LiveApp, Mode } from './applications'
 import { ArrowDown, Check, Leaf, LockKeyhole, PanelsTopLeft, RefreshCw, Search } from '@lucide/vue'
 import { WlButton, WlInput, WlSegmented } from 'legato-ui'
 import { computed, onMounted, ref, shallowRef } from 'vue'
-import { cpuThreshold, heavy, memoryThreshold, rows, update, validList, visibleRows } from './applications'
+import { cpuThreshold, heavy, iconMap, memoryThreshold, rows, update, validList, visibleRows } from './applications'
 import { bridge } from './client'
 import { busy, current, game, navigate, opened, run } from './model'
 import { amount, percent, processes } from './selection'
 
 const live = shallowRef<LiveApp[]>([])
+const icons = shallowRef(new Map<string, string>())
 const loading = ref(false)
 const failure = ref('')
 const query = ref(opened.value?.startsWith('search:') ? opened.value.slice(7) : '')
@@ -42,10 +43,23 @@ const modes = [
 const list = computed(() => visibleRows(items.value, filter.value, query.value))
 const locked = computed(() => game.value || busy.value || loading.value || !state.value)
 
+let generation = 0
+async function loadIcons(id: number) {
+  try {
+    const result = await bridge().core.invoke('panel', { request: { kind: 'appicons' } })
+    if (id === generation)
+      icons.value = iconMap(result)
+  }
+  catch {
+    // Icon extraction is optional. Keep the list usable with initials.
+  }
+}
+
 async function refresh() {
   if (loading.value)
     return
   loading.value = true
+  const id = ++generation
   failure.value = ''
   try {
     const items = await bridge().core.invoke('panel', { request: { kind: 'applist' } })
@@ -59,6 +73,7 @@ async function refresh() {
   }
   finally {
     loading.value = false
+    void loadIcons(id)
   }
 }
 function change(path: string, mode: Mode | 'off') {
@@ -119,6 +134,10 @@ onMounted(refresh)
     </div>
     <template v-else>
       <section v-for="row in list" :key="row.path" class="surface item" :class="{ selected: row.mode !== 'off' }" :aria-label="row.name">
+        <span class="app-icon" aria-hidden="true">
+          <img v-if="icons.has(row.path)" :src="icons.get(row.path)" width="34" height="34" alt="" @error="icons = new Map([...icons].filter(([key]) => key !== row.path))">
+          <span v-else>{{ row.name[0]?.toUpperCase() }}</span>
+        </span>
         <div class="identity">
           <div class="row name">
             <strong>{{ row.name }}</strong>
@@ -180,8 +199,10 @@ p { line-height:1.5; margin:4px 0 0 }
 .bar { display:grid; grid-template-columns:minmax(0,1fr) auto auto; gap:12px; padding:2px 0 }
 .hint { gap:8px; flex-wrap:wrap }
 .hint button { margin-left:auto }
-.item { padding:15px 17px; display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:15px }
-.item.selected { border-color:color-mix(in srgb,var(--mode) 38%,var(--line)) }
+.item { position:relative; padding:15px 17px; display:grid; grid-template-columns:34px minmax(0,1fr) auto; align-items:center; gap:14px }
+.item.selected::before { content:""; position:absolute; left:0; top:12px; bottom:12px; width:4px; border-radius:0 4px 4px 0; background:var(--mode); pointer-events:none }
+.app-icon, .app-icon span { display:grid; place-items:center; width:34px; height:34px }
+.app-icon span { border-radius:10px; background:var(--wl-bg); color:var(--wl-text-3); font-size:17px; font-weight:600 }
 .name { gap:10px; flex-wrap:wrap; overflow-wrap:anywhere }
 strong { color:var(--wl-text); font-weight:600; font-size:15px }
 .tag { font-size:12px; color:var(--mode); gap:4px }
@@ -198,9 +219,9 @@ b { font-weight:550; color:var(--wl-text-2) }
 small { display:block; text-align:right; font-size:12px; margin-top:6px }
 .note { color:var(--wl-text-2); margin:0 3px }
 .blank { padding:26px; text-align:center }
-@media(max-width:810px) {
-  .item { grid-template-columns:1fr }
-  .choice { justify-self:start }
+@media(max-width:900px) {
+  .item { grid-template-columns:34px minmax(0,1fr) }
+  .choice, .item > .muted { grid-column:2; justify-self:start }
   small { text-align:left }
 }
 </style>
