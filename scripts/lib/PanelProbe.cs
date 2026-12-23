@@ -107,6 +107,31 @@ namespace ShiftPanelBench {
             using (var panel = Process.GetProcessById(pid)) CheckPanel(panel, new IntPtr(hwnd));
         }
 
+        [DllImport("user32.dll")] static extern bool ShowWindowAsync(IntPtr hwnd, int command);
+        [DllImport("user32.dll")] static extern bool IsIconic(IntPtr hwnd);
+        [DllImport("user32.dll")] static extern IntPtr SendMessageTimeoutW(IntPtr hwnd, uint msg,
+            IntPtr w, IntPtr l, uint flags, uint milliseconds, out IntPtr result);
+
+        // SW_SHOWMINNOACTIVE / SW_SHOWNOACTIVATE keep the user's foreground window.
+        // Stop at an acknowledged WM_NULL, not at the end of DWM's animation.
+        public double Minimized(int pid, long hwnd, bool minimize) {
+            using (var panel = Process.GetProcessById(pid)) {
+                var window = new IntPtr(hwnd);
+                CheckPanel(panel, window);
+                if (IsIconic(window) == minimize) throw new Exception("Unexpected initial window state.");
+                var timer = Stopwatch.StartNew();
+                if (!ShowWindowAsync(window, minimize ? 7 : 4)) throw new Exception("ShowWindowAsync failed.");
+                while (IsIconic(window) != minimize) {
+                    if (timer.ElapsedMilliseconds >= 3000 || panel.HasExited)
+                        throw new TimeoutException("Panel state change timeout.");
+                    Thread.Sleep(1);
+                }
+                if (SendMessageTimeoutW(window, 0, IntPtr.Zero, IntPtr.Zero, 2, 3000, out _) == IntPtr.Zero)
+                    throw new TimeoutException("Panel message timeout.");
+                return timer.Elapsed.TotalMilliseconds;
+            }
+        }
+
         public double Close(int pid, long hwnd) {
             using (var panel = Process.GetProcessById(pid)) {
                 var window = new IntPtr(hwnd);
@@ -149,13 +174,13 @@ namespace ShiftPanelBench {
                 watcher.EnableRaisingEvents = true;
                 var watch = Stopwatch.StartNew();
                 Send(core, owner, 0x111, 110); // WM_COMMAND, test-mode overview
-                double first = -1, projects = -1;
+                double first = -1, ready = -1;
                 while (watch.ElapsedMilliseconds < 45000) {
                     if (core.HasExited) throw new InvalidOperationException("Core exited while opening panel.");
                     lock (changed) {
                         if (first < 0 && File.Exists(paint)) first = watch.Elapsed.TotalMilliseconds;
-                        if (projects < 0 && File.Exists(loaded)) projects = watch.Elapsed.TotalMilliseconds;
-                        if (first >= 0 && projects >= 0) return new[] { first, projects };
+                        if (ready < 0 && File.Exists(loaded)) ready = watch.Elapsed.TotalMilliseconds;
+                        if (first >= 0 && ready >= 0) return new[] { first, ready };
                         Monitor.Wait(changed, 50);
                     }
                 }

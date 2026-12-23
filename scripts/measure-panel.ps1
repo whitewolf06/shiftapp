@@ -4,6 +4,7 @@ param(
     [switch]$WithShift,
     [string]$Exe = (Join-Path $PSScriptRoot '../target/release/shift-core.exe'),
     [ValidateRange(1, 250)][int]$Cycles = 20,
+    [ValidateRange(0, 100)][int]$WindowCycles = 0,
     [ValidateRange(2, 3600)][int]$OpenSeconds = 30
 )
 
@@ -115,7 +116,7 @@ $report = [ordered]@{
     ticks_per_second = [TimeSpan]::TicksPerSecond
     requested_reopens = $Cycles
     requested_open_seconds = $OpenSeconds
-    timing = 'Synthetic WM_COMMAND to first frame and initial inventory markers, including file notification.'
+    timing = 'Synthetic WM_COMMAND to first frame and initial page data markers, including file notification.'
     memory = 'Panel includes shift-ui and WebView2. Summed working sets may count shared pages repeatedly.'
     cpu = 'Job CPU delta less core CPU delta, divided by elapsed time and logical processor count.'
     runs = $runs
@@ -125,10 +126,12 @@ $core = $probe = $null
 try {
     $arguments = @('--test-dir', ('"' + $state + '"'))
     if ($WithShift) { $arguments += '--test-shift' }
+    $startup = [Diagnostics.Stopwatch]::StartNew()
     $core = Start-Process -FilePath $Exe -ArgumentList $arguments -WorkingDirectory $state -WindowStyle Hidden -PassThru
     $null = $core.SafeHandle
     $report.pid = $core.Id
     $ready = Read-Marker 'ready.json'
+    $report.core_ready_ms = $startup.Elapsed.TotalMilliseconds
     if ($ready.pid -ne $core.Id -or $ready.mode -ne 'work' -or $null -ne $ready.target_pid) {
         throw 'Unexpected test session or target.'
     }
@@ -153,6 +156,21 @@ try {
         $runs.Add([pscustomobject]$runData)
         if ($number -eq $Cycles + 1) {
             $report.open = Measure-PanelUsage ([int]$paint.pid) $OpenSeconds
+            if ($WindowCycles) {
+                $down = [Collections.Generic.List[double]]::new()
+                $up = [Collections.Generic.List[double]]::new()
+                for ($i = 0; $i -lt $WindowCycles; $i++) {
+                    $down.Add($probe.Minimized($paint.pid, $paint.hwnd, $true))
+                    [Threading.Thread]::Sleep(400)
+                    if ($i -eq 0) {
+                        $report.minimized = Measure-PanelUsage ([int]$paint.pid) $OpenSeconds
+                    }
+                    $up.Add($probe.Minimized($paint.pid, $paint.hwnd, $false))
+                    [Threading.Thread]::Sleep(400)
+                }
+                $report.minimize = Get-TimingStatistics $down
+                $report.restore = Get-TimingStatistics $up
+            }
         }
         $closed = $probe.Close([int]$paint.pid, [long]$paint.hwnd)
         $runs[-1] | Add-Member -NotePropertyName close_ms -NotePropertyValue $closed
