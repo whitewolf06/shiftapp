@@ -63,7 +63,7 @@ export function validAgents(x: unknown): x is AgentState {
 
 export function connection(format: string, command: string) {
   if (format === 'rule')
-    return 'Перед тяжёлой сборкой, тестами или запуском Docker используй ShiftApp. Если скилла shiftapp ещё нет, получи его через get_skill и установи один раз для всех проектов. Сразу вызывай request_resources. При limit соблюдай число воркеров, при defer отложи запуск. После завершения вызови release_resources. При правках кода запросы не нужны. Не опрашивай сервер в цикле.'
+    return 'Перед тяжёлой сборкой, тестами или запуском Docker используй ShiftApp. Если скилла shiftapp ещё нет, получи его через get_skill и установи один раз для всех проектов. Сразу вызывай request_resources. При limit соблюдай число воркеров, при defer отложи запуск. Если получен ticket, запускай сборку или тест один раз через runner --run <ticket> -- <программа> <аргументы>. При отказе не обходи защиту. Всегда вызывай release_resources после завершения. При правках кода запросы не нужны. Не опрашивай сервер в цикле.'
   if (format === 'codex')
     return ['[mcp_servers.shiftapp]', `command = ${JSON.stringify(command)}`, 'args = ["--ensure-skill"]'].join('\n')
   return JSON.stringify({ mcpServers: { shiftapp: { command, args: [] } } }, null, 2)

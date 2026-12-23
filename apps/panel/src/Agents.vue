@@ -5,6 +5,7 @@ import { WlButton, WlSegmented, WlSwitch } from 'legato-ui'
 import { computed, ref, watch } from 'vue'
 import { connection, operations, reasons } from './agents'
 import { busy, current, game, run } from './model'
+import Overload from './Overload.vue'
 
 const state = computed(() => current.value?.agents)
 const rows = computed(() => state.value?.rows ?? [])
@@ -41,6 +42,7 @@ async function copy() {
 
 <template>
   <div v-if="state" class="agents">
+    <Overload v-if="state.guard" :guard="state.guard" />
     <section class="surface">
       <div class="row spread">
         <h2 class="row">
@@ -100,7 +102,7 @@ async function copy() {
         </div>
         <div>
           <span v-if="row.workers">Воркеры · {{ row.workers }} &nbsp; {{ row.ram_mib }} МиБ</span>
-          <p>{{ reasons[row.reason] }}</p>
+          <p>{{ row.limited ? 'Временно ограничен CPU' : row.managed ? 'Под защитой ShiftApp' : reasons[row.reason] }}</p>
         </div>
         <div class="end">
           <b :class="row.decision">{{ decisions[row.decision] }}</b>
