@@ -7,7 +7,7 @@ use windows::Win32::{
     },
 };
 
-pub(super) fn high_contrast() -> bool {
+pub(crate) fn high_contrast() -> bool {
     let mut contrast = HIGHCONTRASTW {
         cbSize: size_of::<HIGHCONTRASTW>() as u32,
         ..Default::default()

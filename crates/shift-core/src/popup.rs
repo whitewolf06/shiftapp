@@ -1,7 +1,7 @@
 //! One modeless native popup on the notification thread. The main loop continues
 //! dispatching hotkeys and profile replies even while the panel is visible.
 mod events;
-mod layout;
+pub(crate) mod layout;
 mod meters;
 mod paint;
 mod theme;
@@ -9,7 +9,9 @@ mod view;
 
 use crate::{session::State, window};
 pub(crate) use meters::Meters;
+pub(crate) use paint::relief;
 use std::cell::RefCell;
+pub(crate) use theme::high_contrast;
 pub(crate) use view::Item;
 use view::View;
 use windows::{

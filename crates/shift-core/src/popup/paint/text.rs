@@ -122,6 +122,26 @@ impl<'a> Text<'a> {
 
     /// Logical left, right and vertical center. Reversed extent right-aligns numbers.
     pub fn label(&mut self, value: &str, bounds: [i32; 3], ink: u32, style: Style) -> Option<()> {
+        let align = if bounds[1] < bounds[0] {
+            DT_RIGHT
+        } else {
+            DT_LEFT
+        };
+        self.aligned(value, bounds, ink, style, align)
+    }
+
+    pub fn center(&mut self, value: &str, bounds: [i32; 3], ink: u32) -> Option<()> {
+        self.aligned(value, bounds, ink, Style::Numeric, DT_CENTER)
+    }
+
+    fn aligned(
+        &mut self,
+        value: &str,
+        bounds: [i32; 3],
+        ink: u32,
+        style: Style,
+        align: DRAW_TEXT_FORMAT,
+    ) -> Option<()> {
         if value.is_empty() {
             return Some(());
         }
@@ -139,7 +159,6 @@ impl<'a> Text<'a> {
         let mut text: Vec<u16> = value.encode_utf16().collect();
         let dc = self.mask.dc();
         let _selected = Selected::new(dc, *self.fonts[style as usize])?;
-        let align = if b < a { DT_RIGHT } else { DT_LEFT };
         let flags = DT_SINGLELINE | DT_NOPREFIX | DT_VCENTER | DT_END_ELLIPSIS | align;
         // SAFETY: DrawTextW clips to the cleared area of this private mask.
         // The text and bounds outlive the draw. DT_MODIFYSTRING is absent.

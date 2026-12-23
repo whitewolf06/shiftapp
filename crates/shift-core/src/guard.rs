@@ -87,7 +87,14 @@ impl crate::App {
         }
         let ask = row.stage == Stage::Pending;
         let id = row.at_ms;
-        if row.stage != Stage::Watch && !dialog::show(view.clone(), self.hwnd.0 as isize, row) {
+        if row.stage != Stage::Watch
+            && !dialog::show(
+                view.clone(),
+                self.hwnd.0 as isize,
+                row,
+                self.popup.as_ref().is_some_and(|p| p.light()),
+            )
+        {
             if ask && view.answer(id, false) {
                 self.monitor.changed();
             }

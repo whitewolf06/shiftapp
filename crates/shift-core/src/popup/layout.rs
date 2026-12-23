@@ -6,7 +6,7 @@ use windows::Win32::{
 };
 
 #[derive(Debug)]
-pub(super) struct Placement {
+pub(crate) struct Placement {
     pub x: i32,
     pub y: i32,
     pub width: i32,
@@ -71,6 +71,33 @@ fn anchor(owner: HWND, pos: WPARAM) -> POINT {
 
 pub(super) fn locate(owner: HWND, pos: WPARAM) -> Option<Placement> {
     let at = anchor(owner, pos);
+    let (work, dpi) = display(at)?;
+    Some(place(work, at, dpi))
+}
+
+pub(crate) fn centered([w, h]: [i32; 2]) -> Option<Placement> {
+    let mut at = POINT::default();
+    // SAFETY: only the cursor position is read into a local POINT.
+    unsafe {
+        GetCursorPos(&mut at).ok()?;
+    }
+    let (area, dpi) = display(at)?;
+    let (aw, ah) = (area.right - area.left, area.bottom - area.top);
+    let dpi = (dpi as i32)
+        .min(aw * 96 / w)
+        .min(ah * 96 / h)
+        .clamp(48, 384) as u32;
+    let [width, height] = [w, h].map(|v| super::relief::px(dpi, v));
+    Some(Placement {
+        x: area.left + (aw - width) / 2,
+        y: area.top + (ah - height) / 2,
+        width,
+        height,
+        dpi,
+    })
+}
+
+fn display(at: POINT) -> Option<(RECT, u32)> {
     let mut info = MONITORINFO {
         cbSize: size_of::<MONITORINFO>() as u32,
         ..Default::default()
@@ -85,11 +112,11 @@ pub(super) fn locate(owner: HWND, pos: WPARAM) -> Option<Placement> {
         if GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, &mut x, &mut y).is_err() {
             x = GetDpiForSystem()
         }
-        Some(place(info.rcWork, at, x))
+        Some((info.rcWork, x))
     }
 }
 
-pub(super) fn shape(hwnd: HWND, p: &Placement) -> bool {
+pub(crate) fn shape(hwnd: HWND, p: &Placement) -> bool {
     let diameter = (32 * p.dpi as i32 + 48) / 96;
     // SAFETY: the window owns the region after a successful transfer only.
     unsafe {

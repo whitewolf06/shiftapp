@@ -107,12 +107,22 @@ pub(super) fn render(
     background: impl FnOnce(&mut Canvas),
     text: impl FnOnce(&mut Text) -> Option<()>,
 ) -> Option<Dib> {
+    sized(target, dpi, [WIDTH, HEIGHT], background, text)
+}
+
+pub(super) fn sized(
+    target: HDC,
+    dpi: u32,
+    size: [i32; 2],
+    background: impl FnOnce(&mut Canvas),
+    text: impl FnOnce(&mut Text) -> Option<()>,
+) -> Option<Dib> {
     if target.is_invalid() || !(48..=768).contains(&dpi) {
         return None;
     }
     let px = |n: i32| (n * dpi as i32 + 48) / 96;
     let scale = dpi as f32 / 96.;
-    let (w, h) = (px(WIDTH), px(HEIGHT));
+    let [w, h] = size.map(px);
     let mut frame = Dib::new(target, w, h)?;
     let mut canvas = Canvas {
         pixels: frame.pixels()?,

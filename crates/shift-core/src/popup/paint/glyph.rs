@@ -8,6 +8,8 @@ pub(super) enum Glyph {
     Pad,
     Cpu,
     Memory,
+    Disk,
+    Pulse,
     Monitor,
     Folders,
     Clock,
@@ -53,6 +55,23 @@ pub(super) fn icon(c: &mut Canvas, glyph: Glyph, center: [f32; 2], ink: u32) {
         );
     };
     match glyph {
+        Disk => {
+            outline(c, [1., 8., 14., 6.], 1.6);
+            stroke(c, &[(1., 9.), (3.5, 2.5), (12.5, 2.5), (15., 9.)]);
+            dot(c, 4., 11., 1.6);
+            dot(c, 7., 11., 1.6);
+        }
+        Pulse => stroke(
+            c,
+            &[
+                (0.5, 8.),
+                (4., 8.),
+                (6., 2.),
+                (9.5, 14.),
+                (12., 8.),
+                (15.5, 8.),
+            ],
+        ),
         More => {
             for a in [2.5, 8., 13.5] {
                 dot(c, a, 8., 2.5)

@@ -2,6 +2,7 @@
 mod dib;
 mod glyph;
 mod raster;
+pub(crate) mod relief;
 #[cfg(test)]
 mod tests;
 mod text;
