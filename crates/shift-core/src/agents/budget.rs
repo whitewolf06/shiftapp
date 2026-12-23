@@ -1,4 +1,5 @@
 use super::{Command, Job, Operation, Packet, label};
+use super::{channel, managed::Group};
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::time::{Duration, Instant};
@@ -23,6 +24,8 @@ pub struct Budget {
 }
 
 struct Entry {
+    ticket: Option<String>,
+    group: Option<Group>,
     owner: String,
     agent: String,
     task: Job,
@@ -53,8 +56,31 @@ impl Budget {
 
     pub fn protect(&mut self, active: bool) -> (usize, usize) {
         self.pressure = active;
-        self.entries.retain(|e| e.until > Instant::now());
-        (0, 0)
+        let now = Instant::now();
+        self.entries.retain(|e| e.until > now);
+        // No OS query for unrestricted jobs when the system is calm.
+        let groups: Vec<_> = self
+            .entries
+            .iter_mut()
+            .filter_map(|e| e.group.as_mut())
+            .filter(|g| if active { g.running() } else { g.rate != 0 })
+            .collect();
+        // Windows uses 1/100 of a percent. No more than 5% per job and
+        // 20% shared, including nested compilers and test workers.
+        let rate = if active {
+            (2000 / groups.len().max(1) as u32).min(500)
+        } else {
+            0
+        };
+        let (mut limited, mut failed) = (0, 0);
+        for group in groups {
+            if group.set(rate).is_err() {
+                failed += 1;
+            } else if rate > 0 {
+                limited += 1;
+            }
+        }
+        (limited, failed)
     }
 
     pub fn rows(&self, now: Instant) -> Vec<Value> {
@@ -67,6 +93,9 @@ impl Budget {
                 row["agent"] = json!(e.agent);
                 row["operation"] = json!(e.task.operation);
                 row["ram_mib"] = json!(e.task.ram_mib);
+                let running = e.group.as_ref().is_some_and(Group::running);
+                row["managed"] = json!(running);
+                row["limited"] = json!(running && e.group.as_ref().is_some_and(|g| g.rate != 0));
                 row
             })
             .collect()
@@ -84,22 +113,68 @@ impl Budget {
         self.entries.retain(|e| e.until > now);
         let mut answer = match &packet.command {
             Command::Status => json!({"load":load}),
+            Command::Bind { ticket } => self.bind(ticket)?,
             Command::Release { job } => {
                 if !label(job) {
                     return Err("invalid_job");
                 }
-                let before = self.entries.len();
-                self.entries
-                    .retain(|e| e.owner != packet.owner || e.task.job != *job);
-                json!({"job":job, "released":self.entries.len()!=before})
+                let entry = self
+                    .entries
+                    .iter()
+                    .position(|e| e.owner == packet.owner && e.task.job == *job)
+                    .map(|i| self.entries.remove(i));
+                let cap = entry
+                    .as_ref()
+                    .and_then(|e| e.group.as_ref()?.lowest_rate)
+                    .map(|rate| f64::from(rate) / 100.);
+                json!({"job":job, "released":entry.is_some(),"lowest_cpu_cap_percent":cap})
             }
-            Command::Request { task } => self.admit(packet, task, load, now)?,
+            Command::Request { task } => {
+                let mut reply = self.admit(packet, task, load, now)?;
+                if matches!(task.operation, Operation::Test | Operation::Build)
+                    && reply["decision"] != "defer"
+                {
+                    let entry = self
+                        .entries
+                        .iter_mut()
+                        .find(|e| e.owner == packet.owner && e.task.job == task.job)
+                        .ok_or("missing_entry")?;
+                    if entry.group.is_none() {
+                        if entry.ticket.is_none() {
+                            entry.ticket =
+                                Some(channel::identifier().map_err(|_| "ticket_unavailable")?)
+                        }
+                        reply["ticket"] = json!(entry.ticket);
+                    } else {
+                        reply["managed"] = json!(true);
+                    }
+                }
+                reply
+            }
         };
         let (workers, ram) = self.reserved();
         answer["mode"] = json!(if self.game { "game" } else { "work" });
         answer["reserved_workers"] = json!(workers);
         answer["reserved_mib"] = json!(ram);
         Ok(answer)
+    }
+
+    fn bind(&mut self, ticket: &str) -> Result<Value, &'static str> {
+        if self.pressure {
+            return Err("overload");
+        }
+        if self.game {
+            return Err("game");
+        }
+        let entry = self
+            .entries
+            .iter_mut()
+            .find(|e| e.ticket.as_deref() == Some(ticket))
+            .ok_or("expired_or_unknown_ticket")?;
+        let id = channel::identifier().map_err(|_| "group_unavailable")?;
+        entry.group = Some(Group::create(&id).map_err(|_| "group_unavailable")?);
+        entry.ticket = None;
+        Ok(json!({"group":id,"core":std::process::id(),"workers":entry.workers}))
     }
 
     fn reserved(&self) -> (u32, u64) {
@@ -160,6 +235,8 @@ impl Budget {
             self.entries.remove(i);
         }
         let row = Entry {
+            group: None,
+            ticket: None,
             owner: packet.owner.clone(),
             agent: packet.agent.clone(),
             task: task.clone(),

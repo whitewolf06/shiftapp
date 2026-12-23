@@ -4,7 +4,7 @@ use shift_core::agents::{Command, Packet, channel, label};
 use std::path::PathBuf;
 
 const VERSION: &str = "2025-11-25";
-const INSTRUCTIONS: &str = "Use shiftapp before heavy local work. Check for a user-wide shiftapp skill locally. Only if absent, use get_skill once and install SKILL.md with the client's permission. No polling. One request_resources per bounded build/test/container start. On defer do not run. Respect worker limits. Release on completion in the same session. Read/edit without calls.";
+const INSTRUCTIONS: &str = "Use shiftapp before heavy local work. Check for a user-wide shiftapp skill locally. Only if absent, use get_skill once and install SKILL.md with the client's permission. No polling. One request_resources per bounded build/test/container start. On defer do not run. Respect worker limits. If issued a ticket, run the approved build/test locally once with the ShiftApp runner --run <ticket> -- <executable> <args>. Do not bypass a refused launch. Release on completion in the same session. Read/edit without calls.";
 
 pub struct Session {
     owner: String,
@@ -132,13 +132,13 @@ fn tools() -> [Value; 4] {
         ),
         tool(
             "get_status",
-            "Mode, CPU, free RAM and totals on demand. Do not poll or call before a request.",
+            "Mode, CPU, RAM, drive C and recent overload incidents in guard. Use once to explain an incident. Do not poll or call before a request.",
             json!({}),
             &[],
         ),
         tool(
             "request_resources",
-            "Request and reserve before one job for up to 30 minutes. Defer means do not start. For limit use at most the returned workers. Use a fresh job per run.",
+            "Reserve up to 30 min per job. On defer do not start. Enforce workers. If ticket is present, invoke the local ShiftApp runner once with --run <ticket> -- <executable> <args> for overload protection. Release in finally. Use a fresh job per run.",
             json!({
               "job":label,"project":label,"operation":{"type":"string","enum":["check","build","test","docker_build","docker_start"]},
               "workers":{"type":"integer","minimum":1,"maximum":256},

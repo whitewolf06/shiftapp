@@ -1,6 +1,7 @@
-//! Admission is cooperative. No command, path, environment or process handle crosses this API.
+//! Cooperative admission. Clients never submit commands, paths, environments or PIDs.
 mod budget;
 pub mod channel;
+pub mod managed;
 pub use budget::{Budget, Load};
 use serde::{Deserialize, Serialize};
 
@@ -47,6 +48,7 @@ impl Job {
 pub enum Command {
     Status,
     Request { task: Job },
+    Bind { ticket: String },
     Release { job: String },
 }
 

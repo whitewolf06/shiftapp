@@ -1,5 +1,6 @@
 //! Local MCP stdio adapter. Only JSON-RPC is written to stdout.
 mod protocol;
+mod run;
 mod skill;
 use serde_json::json;
 use shift_core::agents::channel;
@@ -14,8 +15,13 @@ fn main() -> io::Result<()> {
     let mut ensure = false;
     let mut only = false;
     let mut args = env::args_os().skip(1);
+    let mut launch = None;
     while let Some(arg) = args.next() {
         match arg.to_str() {
+            Some("--run") if !ensure => {
+                launch = Some(args.by_ref().collect::<Vec<_>>());
+                break;
+            }
             Some("--ensure-skill") => ensure = true,
             Some("--install-skill") => {
                 ensure = true;
@@ -59,6 +65,9 @@ fn main() -> io::Result<()> {
     let dir = test
         .or_else(|| env::var_os("LOCALAPPDATA").map(|d| PathBuf::from(d).join("ShiftApp")))
         .ok_or_else(|| io::Error::other("no data directory"))?;
+    if let Some(args) = launch {
+        std::process::exit(run::launch(&dir, args)?);
+    }
     let mut session = protocol::Session::new(channel::identifier()?, dir);
     let mut input = io::stdin().lock();
     let mut output = io::stdout().lock();

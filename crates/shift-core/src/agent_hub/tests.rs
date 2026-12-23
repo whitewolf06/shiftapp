@@ -81,6 +81,73 @@ fn agent_only_game_session_survives_panel_closure_and_preferences_survive_restar
 }
 
 #[test]
+fn pressure_is_reported_on_admission_release_and_after_recovery() {
+    let dashboard = Dashboard::default();
+    dashboard.lock().settings.enabled = true;
+    let mut worker = Worker {
+        dashboard: dashboard.clone(),
+        dir: dir(),
+        cache: Some((
+            Instant::now(),
+            Load {
+                cpu_percent: 20,
+                free_mib: 8192,
+                cores: 8,
+            },
+        )),
+    };
+    let initial = worker.process(sample());
+    assert!(
+        initial["runner"]
+            .as_str()
+            .unwrap()
+            .ends_with("shift-mcp.exe")
+    );
+    let secret = initial["ticket"].as_str().unwrap();
+    for t in 1..=4 {
+        dashboard.guard_update(
+            Sample {
+                cpu: Some(99),
+                ..Default::default()
+            },
+            t,
+        );
+    }
+    assert!(dashboard.notice().unwrap().starts_with("CPU"));
+    assert!(dashboard.notice().is_none());
+    let blocked = worker.process(sample());
+    assert_eq!(blocked["reason"], "overload");
+    assert_eq!(blocked["guard"]["active"], "cpu");
+    assert!(blocked["ticket"].is_null());
+    let release = worker.process(Packet {
+        command: Command::Release {
+            job: "tests".into(),
+        },
+        ..sample()
+    });
+    assert_eq!(release["guard"]["incidents"][0]["sample"]["cpu"], 99);
+    for t in 5..=9 {
+        dashboard.guard_update(
+            Sample {
+                cpu: Some(20),
+                ..Default::default()
+            },
+            t,
+        );
+    }
+    let status = worker.process(Packet {
+        command: Command::Status,
+        ..sample()
+    });
+    assert_eq!(status["guard"]["incidents"][0]["outcome"], "recovered");
+    assert!(status["guard"]["active"].is_null());
+    assert!(!status.to_string().contains(secret));
+    assert!(status.to_string().len() < 4096);
+    assert!(!worker.dir.join("agents").exists());
+    fs::remove_dir_all(worker.dir).unwrap();
+}
+
+#[test]
 fn journal_is_opt_in_bounded_and_does_not_capture_owner() {
     let dir = dir();
     let file = dir.join("agents/decisions.jsonl");

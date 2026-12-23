@@ -25,6 +25,42 @@ fn load() -> Option<Load> {
 }
 
 #[test]
+fn ticket_is_single_use_hidden_and_rechecks_mode_and_pressure() {
+    let mut b = Budget::default();
+    let now = Instant::now();
+    let task = request("a");
+    let grant = b.handle(&task, load(), now).unwrap();
+    let ticket = grant["ticket"].as_str().unwrap().to_string();
+    assert!(!json!(b.rows(now)).to_string().contains(&ticket));
+    let bind = Packet {
+        command: Command::Bind { ticket },
+        ..request("runner")
+    };
+    b.game = true;
+    assert_eq!(b.handle(&bind, None, now), Err("game"));
+    b.game = false;
+    b.protect(true);
+    assert_eq!(b.handle(&bind, None, now), Err("overload"));
+    b.protect(false);
+    assert!(b.handle(&bind, None, now).unwrap()["group"].is_string());
+    assert_eq!(b.handle(&bind, None, now), Err("expired_or_unknown_ticket"));
+    let replay = b.handle(&task, load(), now).unwrap();
+    assert!(replay["ticket"].is_null());
+    assert_eq!(replay["managed"], true);
+    let other = b.handle(&request("b"), load(), now).unwrap();
+    let expired = Packet {
+        command: Command::Bind {
+            ticket: other["ticket"].as_str().unwrap().into(),
+        },
+        ..request("runner")
+    };
+    assert_eq!(
+        b.handle(&expired, None, now + LEASE),
+        Err("expired_or_unknown_ticket")
+    );
+}
+
+#[test]
 fn reserves_once_limits_parallelism_and_only_releases_own_job() {
     let mut b = Budget::default();
     let now = Instant::now();

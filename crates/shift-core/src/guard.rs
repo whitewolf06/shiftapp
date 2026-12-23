@@ -59,7 +59,7 @@ impl Guard {
                 });
                 self.rows.truncate(KEEP);
                 self.notice = Some(format!(
-                    "{}. Новые тяжёлые запуски отложены. Групп с лимитом CPU — {limited}. Подробности в разделе «ИИ-агенты».",
+                    "{} · Тяжёлые заявки через MCP отложены. Групп с лимитом CPU — {limited}. Подробности в разделе «ИИ-агенты».",
                     cause.label()
                 ));
             }
@@ -67,6 +67,7 @@ impl Guard {
                 self.notice = None;
                 if let Some(last) = self.rows.front_mut() {
                     last.end_ms = Some(at_ms);
+                    last.failed = last.failed.max(failed);
                     last.outcome = if change == Change::End {
                         Outcome::Recovered
                     } else {
@@ -74,7 +75,17 @@ impl Guard {
                     };
                 }
             }
-            None => return false,
+            None => {
+                // A runner can join just after admission, or a failed cap can
+                // succeed on retry. Keep the peak until the closing write.
+                if self.detector.active.is_some()
+                    && let Some(last) = self.rows.front_mut()
+                {
+                    last.limited = last.limited.max(limited);
+                    last.failed = last.failed.max(failed);
+                }
+                return false;
+            }
         }
         true
     }

@@ -55,7 +55,7 @@ impl Dashboard {
             .map(|f| f.with_file_name("shift-mcp.exe"));
         json!({"enabled":live.settings.enabled,"log":live.settings.log,
             "log_error":live.error,"rows":live.budget.rows(Instant::now()),
-            "guard":live.guard.snapshot(8), "executable":exe})
+            "guard":live.guard.snapshot(32), "executable":exe})
     }
 }
 
@@ -125,7 +125,7 @@ impl Worker {
     }
 
     fn process(&mut self, p: Packet) -> Value {
-        let load = if matches!(p.command, Command::Release { .. }) {
+        let load = if matches!(p.command, Command::Release { .. } | Command::Bind { .. }) {
             None
         } else {
             self.load()
@@ -138,6 +138,16 @@ impl Worker {
             }
             match live.budget.handle(&p, load, Instant::now()) {
                 Ok(mut reply) => {
+                    if reply["ticket"].is_string() {
+                        reply["runner"] = json!(
+                            std::env::current_exe()
+                                .ok()
+                                .map(|path| path.with_file_name("shift-mcp.exe"))
+                        );
+                        reply["launch"] = json!(
+                            "Use runner --run <ticket> -- <executable> <args> once for this reservation. Apply the worker limit. On failure do not bypass; release in finally."
+                        );
+                    }
                     reply["guard"] = live.guard.snapshot(2);
                     (live.settings.log, reply)
                 }
