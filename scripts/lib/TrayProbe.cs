@@ -83,10 +83,10 @@ namespace ShiftTrayBench {
                 throw new Win32Exception(Marshal.GetLastWin32Error());
         }
 
-        void Click(int logicalX, int logicalY) {
+        public void Click(int logicalX, int logicalY) {
             int[] size = Size();
             int x = size[0] * logicalX / 352;
-            int y = size[1] * logicalY / 402;
+            int y = size[1] * logicalY / 442;
             int point = x | (y << 16);
             // Post to this test HWND only. No global input or pointer movement.
             Check(popup);

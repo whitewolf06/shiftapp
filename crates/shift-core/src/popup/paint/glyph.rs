@@ -13,6 +13,8 @@ pub(super) enum Glyph {
     Monitor,
     Folders,
     Clock,
+    Cup,
+    Back,
     Chevron,
     Open,
     Power,
@@ -164,6 +166,35 @@ pub(super) fn icon(c: &mut Canvas, glyph: Glyph, center: [f32; 2], ink: u32) {
             );
             stroke(c, &[(1., 5.), (1., 13.), (2., 14.), (11., 14.)]);
         }
+        Cup => {
+            stroke(
+                c,
+                &[
+                    (1., 6.),
+                    (12., 6.),
+                    (12., 12.),
+                    (10., 14.),
+                    (3., 14.),
+                    (1., 12.),
+                    (1., 6.),
+                ],
+            );
+            stroke(
+                c,
+                &[
+                    (12., 6.),
+                    (14., 6.),
+                    (15., 7.),
+                    (15., 9.),
+                    (14., 10.),
+                    (12., 10.),
+                ],
+            );
+            for u in [3., 6.5, 10.] {
+                stroke(c, &[(u, 1.), (u, 3.)]);
+            }
+        }
+        Back => stroke(c, &[(10., 3.), (5., 8.), (10., 13.)]),
         Clock => {
             outline(c, [1., 1., 14., 14.], 7.);
             stroke(c, &[(8., 4.), (8., 8.), (10.6, 9.5)]);

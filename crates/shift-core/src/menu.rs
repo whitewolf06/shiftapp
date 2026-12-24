@@ -29,6 +29,58 @@ pub const STOP_RECORD: usize = 114;
 pub const DOCKER: usize = 115;
 pub const RESUME: usize = 116;
 pub const APPS: usize = 117;
+const TIMER: usize = 120;
+pub fn timer_action(id: usize) -> Option<shift_core::agents::AwakeAction> {
+    use shift_core::agents::AwakeAction::*;
+    Some(match id.checked_sub(TIMER)? {
+        h @ (1 | 3 | 6) => Start {
+            minutes: h as u32 * 60,
+        },
+        h @ (11 | 13 | 16) => Extend {
+            minutes: (h as u32 - 10) * 60,
+        },
+        20 => Indefinite {},
+        21 => Stop {},
+        _ => return None,
+    })
+}
+
+fn timer_menu(state: &State, menu: &Popup) -> Result<(), String> {
+    let child = Popup::new()?;
+    let status = state.agents.awake();
+    let extend = status.remaining_seconds.is_some();
+    let verb = if extend {
+        "Продлить на"
+    } else {
+        "Включить на"
+    };
+    for (h, time) in [(1, "1 час"), (3, "3 часа"), (6, "6 часов")] {
+        child.add(
+            TIMER + h + if extend { 10 } else { 0 },
+            &format!("{verb} {time}"),
+            MF_STRING,
+        )?;
+    }
+    child.add(
+        TIMER + 20,
+        "До отмены",
+        if status.active && !extend {
+            MF_CHECKED
+        } else {
+            MF_STRING
+        },
+    )?;
+    child.add(
+        TIMER + 21,
+        "Выключить",
+        if status.active { MF_STRING } else { MF_GRAYED },
+    )?;
+    menu.submenu(
+        child,
+        &format!("Не засыпать\t{}", status.countdown()),
+        MF_STRING,
+    )
+}
 struct Popup(HMENU);
 impl Popup {
     fn new() -> Result<Self, String> {
@@ -152,6 +204,7 @@ fn build(
     menu.add(DOCKER, "Контейнеры Docker…", MF_STRING)?;
     menu.add(PICK, "Системный список проектов…", MF_STRING)?;
     menu.add(REVIEW, "Проверить забытые серверы…", MF_STRING)?;
+    timer_menu(state, &menu)?;
     menu.add(DIAGNOSTICS, "Диагностика…", MF_STRING)?;
     if recording {
         menu.add(STOP_RECORD, "Остановить запись диагностики", MF_STRING)?;

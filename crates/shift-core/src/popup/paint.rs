@@ -6,6 +6,7 @@ pub(crate) mod relief;
 #[cfg(test)]
 mod tests;
 mod text;
+mod timer;
 
 use super::{HEIGHT, Item, View, WIDTH};
 use glyph::{Glyph, icon};
@@ -147,6 +148,9 @@ impl Frame<'_> {
         let p = self.palette;
         let line = mix(p.panel, p.border, 0.65);
         c.frame(16., p.border, p.panel);
+        if self.view.timer.open {
+            return self.timer_surface(c);
+        }
         glyph::logo(c, self.mode, p.ram);
         self.button(c, Item::More, [268., 13., 32., 34.]);
         self.button(c, Item::Close, [301., 13., 34., 34.]);
@@ -176,14 +180,15 @@ impl Frame<'_> {
                 );
             }
         }
-        for y in [203., 343.] {
+        for y in [203., 383.] {
             c.rect([14., y, 324., 1.], 0., line);
         }
         for (y, id, glyph) in [
             (231., Item::Projects, Glyph::Monitor),
             (271., Item::Group, Glyph::Folders),
             (311., Item::Review, Glyph::Clock),
-            (371., Item::Exit, Glyph::Power),
+            (351., Item::Awake, Glyph::Cup),
+            (411., Item::Exit, Glyph::Power),
         ] {
             let ink = self.ink(id, p.muted);
             self.button(c, id, [14., y - 20., 324., 40.]);
@@ -202,6 +207,9 @@ impl Frame<'_> {
     fn labels(&self, t: &mut Text) -> Option<()> {
         let p = self.palette;
         let v = self.view;
+        if v.timer.open {
+            return self.timer_labels(t);
+        }
         t.label("ShiftApp", [53, 255, 32], p.text, Title)?;
         t.label("Работа", [89, 166, 88], self.segment(Item::Work), Numeric)?;
         t.label("Игра", [250, 319, 88], self.segment(Item::Game), Numeric)?;
@@ -247,11 +255,24 @@ impl Frame<'_> {
             self.ink(Item::Review, p.text),
             Body,
         )?;
+        t.label(
+            "Не засыпать",
+            [51, 205, 351],
+            self.ink(Item::Awake, p.text),
+            Body,
+        )?;
+        let timer = &v.timer.status;
+        t.label(
+            &timer.countdown(),
+            [302, 206, 351],
+            self.ink(Item::Awake, if timer.active { self.mode } else { p.muted }),
+            Hint,
+        )?;
         let exit = if v.active {
             "Вернуть приоритет и выйти"
         } else {
             "Выйти из ShiftApp"
         };
-        t.label(exit, [51, 330, 371], self.ink(Item::Exit, p.muted), Body)
+        t.label(exit, [51, 330, 411], self.ink(Item::Exit, p.muted), Body)
     }
 }

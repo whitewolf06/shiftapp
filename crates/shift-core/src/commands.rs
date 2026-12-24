@@ -7,6 +7,12 @@ use crate::{
 };
 impl App {
     pub(super) fn command(&mut self, id: usize) -> Result<(), String> {
+        if let Some(action) = menu::timer_action(id) {
+            if self.state.agents.change_awake(&action).is_err() {
+                window::error("Не удалось изменить таймер. Проверь оставшееся время в трее.");
+            }
+            return Ok(());
+        }
         let action = match id {
             menu::RECORD | menu::STOP_RECORD => {
                 if id == menu::RECORD {

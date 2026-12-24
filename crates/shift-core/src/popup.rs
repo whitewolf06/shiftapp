@@ -5,6 +5,7 @@ pub(crate) mod layout;
 mod meters;
 mod paint;
 mod theme;
+pub(crate) mod timer;
 mod view;
 
 use crate::{session::State, window};
@@ -25,10 +26,11 @@ use windows::{
 };
 
 const WIDTH: i32 = 352;
-const HEIGHT: i32 = 402;
+const HEIGHT: i32 = 442;
 const TIMER: usize = 1;
 
 struct Surface {
+    dashboard: crate::agent_hub::Dashboard,
     owner: HWND,
     test: bool,
     visible: bool,
@@ -143,6 +145,7 @@ impl Popup {
         let owner = self.owner;
         let hwnd = self.hwnd;
         SURFACE.set(Some(Surface {
+            dashboard: state.agents.clone(),
             owner,
             test: self.test,
             visible: false,

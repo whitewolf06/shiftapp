@@ -220,6 +220,16 @@ try {
         }
         $null = $probe.Open()
         Save-PopupFrame 'work'
+        $probe.Click(130,351)
+        Save-PopupFrame 'awake-off'
+        $probe.Click(180,179)
+        Save-PopupFrame 'awake-three'
+        $probe.Click(55,179)
+        $probe.Click(30,30)
+        Save-PopupFrame 'awake-extended'
+        $probe.Click(130,351)
+        $probe.Click(176,406)
+        $probe.Click(30,30)
         Set-DemoMode $true 2
         Save-PopupFrame 'game'
         Set-DemoMode $false 3
@@ -231,6 +241,9 @@ try {
         }
         Set-DemoMode $true 4 -Click
         Save-PopupFrame 'game-light'
+        $probe.Click(130,351)
+        Save-PopupFrame 'awake-light'
+        $probe.Click(30,30)
         Set-DemoMode $false 5 -Click
         $report.mouse_test = 'Normal -> BelowNormal -> Normal'
         Set-DemoMode $true 6 -Hotkey

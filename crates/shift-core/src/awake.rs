@@ -1,6 +1,7 @@
 //! One shared timer. Modes, agent sessions and the lifetime of the popup are independent.
 mod clock;
 mod power;
+pub(crate) use clock::hours;
 
 use serde::Serialize;
 use shift_core::agents::AwakeAction;

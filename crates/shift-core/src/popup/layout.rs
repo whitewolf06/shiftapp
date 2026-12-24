@@ -144,7 +144,7 @@ mod tests {
             bottom: 1080,
         };
         let p = place(work, POINT { x: -1910, y: 30 }, 144);
-        assert_eq!((p.x, p.y, p.width, p.height), (-1902, 66, 528, 603));
+        assert_eq!((p.x, p.y, p.width, p.height), (-1902, 66, 528, 663));
         let p = place(work, POINT { x: -10, y: 1102 }, 192);
         assert_eq!((p.x + p.width, p.y + p.height), (-24, 1056));
         let p = place(

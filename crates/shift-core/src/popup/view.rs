@@ -9,14 +9,19 @@ pub(crate) enum Item {
     Projects,
     Group,
     Review,
+    Awake,
+    Timer(super::timer::Key),
     Exit,
 }
 use Item::*;
 
-const ITEMS: [Item; 8] = [Work, Game, Projects, Group, Review, Exit, More, Close];
+const ITEMS: [Item; 9] = [
+    Work, Game, Projects, Group, Review, Awake, Exit, More, Close,
+];
 
 #[derive(Default, Clone, PartialEq, Eq)]
 pub(super) struct View {
+    pub timer: super::timer::Editor,
     pub dpi: u32,
     pub light: bool,
     pub active: bool,
@@ -33,6 +38,7 @@ pub(super) struct View {
 
 impl View {
     pub fn sync(&mut self, state: &State, busy: bool) {
+        self.timer.status = state.agents.awake();
         self.active = state.active;
         self.busy = busy;
         self.automatic = state.policies.any() || state.agents.enabled();
@@ -105,11 +111,35 @@ impl View {
     }
 
     pub fn enabled(&self, item: Item) -> bool {
-        item == Close || (!self.busy && (item != Game || self.automatic || self.count > 0))
+        if item == Close {
+            return true;
+        }
+        if self.busy {
+            return false;
+        }
+        if self.timer.open {
+            use super::timer::Key::*;
+            return match item {
+                Timer(Stop) => self.timer.status.active,
+                Timer(Forever) => {
+                    !self.timer.status.active || self.timer.status.remaining_seconds.is_some()
+                }
+                Timer(Hours(_, extend)) => extend == self.timer.status.remaining_seconds.is_some(),
+                Timer(_) => true,
+                _ => false,
+            };
+        }
+        !matches!(item, Timer(_)) && (item != Game || self.automatic || self.count > 0)
     }
 
     pub fn hit(&self, x: i32, y: i32) -> Option<Item> {
         let units = |px: i32| (px * 96).div_euclid(self.dpi.max(1) as i32);
+        if self.timer.open {
+            return self
+                .timer
+                .hit(units(x), units(y))
+                .filter(|&item| self.enabled(item));
+        }
         let hit = match (units(x), units(y)) {
             (268..300, 13..47) => More,
             (301..335, 13..47) => Close,
@@ -118,20 +148,23 @@ impl View {
             (14..338, 211..251) => Projects,
             (14..338, 251..291) => Group,
             (14..338, 291..331) => Review,
-            (14..338, 351..391) => Exit,
+            (14..338, 331..371) => Awake,
+            (14..338, 391..431) => Exit,
             _ => return None,
         };
         self.enabled(hit).then_some(hit)
     }
     pub fn advance(&self, back: bool) -> Option<Item> {
+        let controls = self.timer.controls().map(|(item, _)| item);
+        let items: &[Item] = if self.timer.open { &controls } else { &ITEMS };
         let index = self
             .focus
-            .and_then(|i| ITEMS.iter().position(|&x| x == i))
-            .unwrap_or(if back { 0 } else { ITEMS.len() - 1 });
-        (1..=ITEMS.len())
+            .and_then(|i| items.iter().position(|&x| x == i))
+            .unwrap_or(if back { 0 } else { items.len() - 1 });
+        (1..=items.len())
             .map(|n| {
-                let delta = if back { ITEMS.len() - n } else { n };
-                ITEMS[(index + delta) % ITEMS.len()]
+                let delta = if back { items.len() - n } else { n };
+                items[(index + delta) % items.len()]
             })
             .find(|&item| self.enabled(item))
     }
@@ -168,6 +201,8 @@ mod tests {
             assert_eq!(view.hit(-1, 0), None);
             assert_eq!(view.hit(p(20), p(269)), Some(Group));
             assert_eq!(view.hit(p(20), p(311)), Some(Review));
+            assert_eq!(view.hit(p(20), p(351)), Some(Awake));
+            assert_eq!(view.hit(p(20), p(411)), Some(Exit));
             view.busy = true;
             assert_eq!(view.hit(p(20), p(371)), None);
             assert_eq!(view.advance(true), Some(Close));

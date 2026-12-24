@@ -31,7 +31,7 @@ fn local(t: u64) -> windows::core::Result<SYSTEMTIME> {
     Ok(out)
 }
 
-fn hours(time: &str) -> Option<(u16, u16)> {
+pub(crate) fn hours(time: &str) -> Option<(u16, u16)> {
     let [a, b, b':', c, d] = *time.as_bytes() else {
         return None;
     };
@@ -78,7 +78,9 @@ pub fn until(time: &str) -> Option<u64> {
 pub fn end(ms: u64) -> Option<String> {
     // SAFETY: no parameters or borrowed memory.
     let now = ticks(unsafe { GetSystemTimeAsFileTime() });
-    let t = local(now + ms * 10_000).ok()?;
+    // The wall clock and the uptime tick can differ by a clock quantum.
+    // A requested 21:30:00 must not flicker between 21:29 and 21:30.
+    let t = local(now + (ms + 32) * 10_000).ok()?;
     Some(format!("{:02}:{:02}", t.wHour, t.wMinute))
 }
 
@@ -91,5 +93,5 @@ fn local_time_is_strict_and_wraps_at_midnight() {
     }
     assert_eq!(hours("23:59"), Some((23, 59)));
     let next = until(&end(0).unwrap()).unwrap();
-    assert!((22 * 3600_000..=25 * 3600_000).contains(&next));
+    assert!((22 * 3_600_000..=25 * 3_600_000).contains(&next));
 }

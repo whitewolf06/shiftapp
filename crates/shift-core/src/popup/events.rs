@@ -46,6 +46,10 @@ fn activate(hwnd: HWND, item: Item) {
         if !s.visible || s.request.is_some() || !s.view.enabled(item) {
             return None;
         }
+        if matches!(item, Item::Awake | Item::Timer(_)) {
+            s.view.use_timer(item, &s.dashboard);
+            return None;
+        }
         s.request = Some(item);
         Some(s.owner)
     })
@@ -58,10 +62,16 @@ fn activate(hwnd: HWND, item: Item) {
         unsafe {
             let _ = PostMessageW(Some(owner), window::PANEL_ACTION, WPARAM(0), LPARAM(0));
         }
+    } else {
+        redraw(hwnd);
     }
 }
 
 fn key(hwnd: HWND, code: u16) {
+    if with_surface(|s| s.visible && s.view.timer_key(code)) == Some(true) {
+        redraw(hwnd);
+        return;
+    }
     if code == VK_ESCAPE.0 {
         hide(hwnd);
         return;
@@ -79,7 +89,16 @@ fn key(hwnd: HWND, code: u16) {
             VK_RIGHT => Item::Game,
             VK_END => Item::Close,
             VK_TAB | VK_UP | VK_DOWN => v.advance(backward)?,
-            VK_RETURN | VK_SPACE => return v.focus,
+            VK_RETURN | VK_SPACE => {
+                use super::timer::Key::{Apply, Clock};
+                return v.focus.map(|i| {
+                    if i == Item::Timer(Clock) {
+                        Item::Timer(Apply)
+                    } else {
+                        i
+                    }
+                });
+            }
             _ => return None,
         };
         if v.enabled(item) {
@@ -203,7 +222,9 @@ pub(super) unsafe extern "system" fn procedure(
                     return false;
                 }
                 let readings = s.meters.sample();
-                let changed = readings != (s.view.cpu, s.view.ram);
+                let status = s.dashboard.awake();
+                let changed = readings != (s.view.cpu, s.view.ram) || status != s.view.timer.status;
+                s.view.timer.status = status;
                 (s.view.cpu, s.view.ram) = readings;
                 changed
             }) == Some(true)
