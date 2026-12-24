@@ -147,6 +147,9 @@ fn main() {
             assert_eq!(d["latest"]["group_alive"], 2);
             assert!(d["latest"]["outside"].is_string());
             assert!(d["latest"]["ram_available_mib"].is_number());
+            // smoke-panel copies the core alone. Missing FPS must not block recording.
+            assert_eq!(d["latest"]["frame_state"], "missing");
+            assert!(d["latest"]["fps"].is_null() && d["fps_permission"].is_null());
             for key in [
                 "disk_c_busy_pct",
                 "disk_c_queue",
@@ -169,6 +172,7 @@ fn main() {
     let now = &live["data"];
     assert!(now["session"].is_number() && now["has_docker"] == true);
     assert_eq!(now["has_disk"], true);
+    assert_eq!(now["rows"][0]["frame_state"], "missing");
     assert_eq!(now["marks"].as_array().unwrap().len(), 1);
     assert!(
         now["rows"]
@@ -200,6 +204,7 @@ fn main() {
     );
     assert_eq!(history["data"]["has_docker"], true);
     assert_eq!(history["data"]["has_disk"], true);
+    assert_eq!(history["data"]["rows"][0]["frame_state"], "missing");
     assert_eq!(history["data"]["marks"].as_array().unwrap().len(), 1);
     assert!(
         history["data"]["rows"]
