@@ -2,7 +2,8 @@
 [CmdletBinding()]
 param(
     [string]$Exe=(Join-Path $PSScriptRoot '../target/release/shift-core.exe'),
-    [string]$ClientExe
+    [string]$ClientExe,
+    [ValidateRange(0,10)][int]$AwakeMinutes=0
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
@@ -70,6 +71,11 @@ try {
     $init=$peer.StandardOutput.ReadLineAsync().WaitAsync([TimeSpan]::FromSeconds(8)).GetAwaiter().GetResult() | ConvertFrom-Json
     if($init.result.serverInfo.name -ne 'shiftapp'){throw 'Bad handshake'}
     $peer.StandardInput.WriteLine('{"jsonrpc":"2.0","method":"notifications/initialized"}')
+    if ($AwakeMinutes) {
+        . (Join-Path $PSScriptRoot 'lib/awake.ps1')
+        Test-ShiftAwake $AwakeMinutes
+        return
+    }
     $payload=@{operation='build';workers=1;ram_mib=128;job='example';project='demo'}
     $a=Invoke-ShiftTool 'request_resources' $payload
     if($a.mode -ne 'work' -or $a.decision -ne 'allow'){throw "Check headroom: $($a.reason)"}
