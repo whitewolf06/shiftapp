@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict'
 import { expect } from '@playwright/test'
+import { openGroupTab } from './group.mjs'
 
 export async function checkPolicies(page, button, capture) {
   const project = 'C:\\Example\\whiteui'
   const name = 'storefront-api-1'
-  const visit = key => page.getByTestId(key).click()
+  const visit = key => ['projects', 'docker'].includes(key) ? openGroupTab(page, key) : page.getByTestId(key).click()
   const policy = scope => page.getByTestId(`rule-${scope}`)
   const keep = page.getByRole('checkbox', { name: `Оставить ${name}` })
   const skip = page.getByRole('checkbox', { name: `Исключить ${project}` })

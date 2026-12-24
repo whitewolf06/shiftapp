@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { mkdirSync, readFileSync } from 'node:fs'
 import process from 'node:process'
 import { chromium, expect } from '@playwright/test'
+import { checkGroup, openGroupTab } from './group.mjs'
 import { checkAgents, checkAgentsOnly } from './agents.mjs'
 import { checkApplications } from './applications.mjs'
 import { checkDiagnostics } from './diagnostics.mjs'
@@ -65,7 +66,7 @@ async function verifyPanel() {
     })
     assert.equal(await page.evaluate(() => window.fixture.actions.length), callsBefore + 1)
     await page.waitForFunction(n => window.fixture.sizes === n + 1, sizes)
-    await page.getByTestId('projects').click()
+    await openGroupTab(page, 'projects')
     await expect(check('Проект не определён')).toBeDisabled()
     assert.equal(await page.evaluate(() => window.fixture.actions.filter(k => k === 'projects').length), 1)
     await check('whiteui').first().click()
@@ -138,7 +139,7 @@ async function verifyPanel() {
       list[1].members.push({ ...list[1].members[0], ...job, eligible: false, ports: [] })
     })
     await expect(page.getByText(/Подхвачено автоматически · 1/)).toBeVisible()
-    await page.getByTestId('projects').click()
+    await openGroupTab(page, 'projects')
     await expect(check('whitelife')).toBeDisabled()
     await page.getByTestId('expand-9021').click()
     await expect(check('PID 9333')).toBeChecked()
@@ -222,7 +223,7 @@ async function verifyPanel() {
     await expect(page.getByText('Подключение по MCP')).toBeVisible()
     await capture('agents-narrow')
     await expect(page.locator('aside .state')).toBeInViewport({ ratio: 1 })
-    await page.getByTestId('projects').click()
+    await openGroupTab(page, 'projects')
     await capture('projects-narrow')
     await button('Сбросить').click()
     await page.getByTestId('apply').click()
@@ -240,13 +241,17 @@ async function verifyPanel() {
       window.fixture.state.page = 'projects'
       window.fixture.state.navigation++
     })
-    await expect(page.getByRole('heading', { name: 'Проекты' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Проекты', exact: true })).toHaveAttribute('aria-current', 'page')
     await button('Закрыть панель').click()
     const calls = await page.evaluate(() => window.fixture.actions)
     assert.ok(calls.includes('close') && calls.includes('servers') && !calls.includes('review'))
+    await page.goto('http://panel.test/index.html?group')
+    await page.waitForFunction(() => window.fixture.actions.includes('loaded'))
+    await checkGroup(page)
     await page.goto('http://panel.test/index.html?new#failed')
     await page.waitForFunction(() => window.fixture.actions.includes('loaded'))
-    assert.equal(await page.evaluate(() => window.fixture.error), 'Ошибка чтения списка')
+    assert.equal(await page.evaluate(() => window.fixture.actions.includes('projects')), false)
+    await openGroupTab(page, 'projects')
     await expect(page.getByRole('status')).toContainText('Ошибка чтения списка')
     assert.deepEqual(errors, [])
   }

@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict'
 import { expect } from '@playwright/test'
+import { openGroupTab } from './group.mjs'
 
 export async function checkApplications(page, button, capture) {
-  const open = () => page.getByTestId('apps').click()
+  const open = () => openGroupTab(page, 'apps')
   const overview = () => page.getByTestId('overview').click()
   const choice = (path, name) => page.getByRole('group', { name: path }).getByRole('button', { name, exact: true })
   const low = choice(/Microsoft VS Code/, 'Ниже обычного')
@@ -43,10 +44,11 @@ export async function checkApplications(page, button, capture) {
   assert.deepEqual(await page.evaluate(() => window.fixture.state.apps.rules.map(r => r.mode)), ['low', 'eco'])
   await capture('apps-narrow')
   await page.setViewportSize({ width: 1144, height: 808 })
-  await expect(button('Приложения · 2')).toBeVisible()
   await capture('apps')
   await overview()
-  await button('Состав игровой группы').click()
+  await page.getByTestId('group').click()
+  await expect(page.getByRole('heading', { name: 'Приложения · 2' })).toBeVisible()
+  await page.getByTestId('apps').click()
   await expect(eco).toHaveAttribute('aria-pressed', 'true')
   await overview()
   await expect(page.getByTestId('game')).toContainText('Правил приложений · 2')

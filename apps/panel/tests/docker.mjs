@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { expect } from '@playwright/test'
+import { openGroupTab } from './group.mjs'
 
 async function checkLiveStats(page, button, input) {
   const summary = page.getByTestId('docker-summary')
@@ -68,7 +69,7 @@ async function checkLiveStats(page, button, input) {
 }
 
 export async function checkDocker(page, button, check, capture) {
-  const visit = () => page.getByTestId('docker').click()
+  const visit = () => openGroupTab(page, 'docker')
   const refresh = () => button('Обновить контейнеры').click()
   const apply = page.getByTestId('apply-docker')
   const api = 'storefront-api-1'
@@ -151,7 +152,7 @@ export async function checkDocker(page, button, check, capture) {
 }
 
 async function checkBulk(page, button, check, capture) {
-  const visit = () => page.getByTestId('docker').click()
+  const visit = () => openGroupTab(page, 'docker')
   const items = () => page.evaluate(() => window.fixture.state.docker.items)
   const pause = page.getByTestId('group-pause')
   const limit = page.getByTestId('group-limit')

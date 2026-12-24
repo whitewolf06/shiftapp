@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { expect } from '@playwright/test'
+import { openGroupTab } from './group.mjs'
 
 export async function checkServers(page, button, capture) {
   const refresh = button('Обновить список серверов')
@@ -8,8 +9,8 @@ export async function checkServers(page, button, capture) {
     window.fixture.state.page = 'servers'
     window.fixture.state.navigation++
   })
-  await button('Забытые серверы').click()
-  await expect(page.getByRole('heading', { name: 'Забытые серверы' })).toBeVisible()
+  await openGroupTab(page, 'servers')
+  await expect(page.getByRole('button', { name: 'Забытые серверы', exact: true })).toHaveAttribute('aria-current', 'page')
   await expect(finish).toBeEnabled()
   await expect(page.getByRole('article')).toHaveCount(3)
   await expect(button('Завершить PID 2391')).toHaveCount(0)

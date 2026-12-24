@@ -5,15 +5,17 @@ import { WlButton, WlInput, WlSegmented } from 'legato-ui'
 import { computed, onMounted, ref, shallowRef } from 'vue'
 import { cpuThreshold, heavy, iconMap, memoryThreshold, rows, update, validList, visibleRows } from './applications'
 import { bridge } from './client'
-import { busy, current, game, navigate, opened, run } from './model'
+import { busy, current, error, game, navigate, opened, run } from './model'
 import { amount, percent, processes } from './selection'
 
+const props = defineProps<{ picker?: boolean }>()
+const emit = defineEmits<{ added: [] }>()
 const live = shallowRef<LiveApp[]>([])
 const icons = shallowRef(new Map<string, string>())
 const loading = ref(false)
 const failure = ref('')
-const query = ref(opened.value?.startsWith('search:') ? opened.value.slice(7) : '')
-const filter = ref('heavy')
+const query = ref(!props.picker && opened.value?.startsWith('search:') ? opened.value.slice(7) : '')
+const filter = ref(props.picker ? 'running' : 'heavy')
 const state = computed(() => current.value?.apps)
 const saved = computed(() => state.value?.rules ?? [])
 const total = computed(() => saved.value.length)
@@ -40,7 +42,10 @@ const modes = [
   { value: 'low', label: 'Ниже обычного', title: 'Снизить приоритет CPU в игре' },
   { value: 'eco', label: 'Эко', title: 'Включить EcoQoS в игре' },
 ] as const
-const list = computed(() => visibleRows(items.value, filter.value, query.value))
+const list = computed(() => {
+  const found = visibleRows(items.value, filter.value, query.value)
+  return props.picker ? found.filter(row => !row.protected && row.mode === 'off') : found
+})
 const locked = computed(() => game.value || busy.value || loading.value || !state.value)
 
 let generation = 0
@@ -76,16 +81,19 @@ async function refresh() {
     void loadIcons(id)
   }
 }
-function change(path: string, mode: Mode | 'off') {
-  if (!locked.value)
-    void run({ kind: 'applications', rules: update(saved.value, path, mode) })
+async function change(path: string, mode: Mode | 'off') {
+  if (locked.value)
+    return
+  await run({ kind: 'applications', rules: update(saved.value, path, mode) })
+  if (props.picker && saved.value.some(rule => rule.path === path && rule.mode === mode))
+    emit('added')
 }
 onMounted(refresh)
 </script>
 
 <template>
-  <div class="applications">
-    <div class="surface intro row">
+  <div class="applications" :class="{ picker }">
+    <div v-if="!picker" class="surface intro row">
       <span class="symbol"><PanelsTopLeft :size="23" /></span>
       <div>
         <h2>Что ограничить в «Игре»</h2>
@@ -104,22 +112,23 @@ onMounted(refresh)
           <Search :size="16" />
         </template>
       </WlInput>
-      <WlSegmented size="sm" density="compact" aria-label="Показывать приложения" :options :model-value="filter" @update:model-value="v => filter = v || filter" />
+      <WlSegmented v-if="!picker" size="sm" density="compact" aria-label="Показывать приложения" :options :model-value="filter" @update:model-value="v => filter = v || filter" />
       <WlButton size="sm" variant="secondary" aria-label="Обновить приложения" :disabled="loading || busy" @click="refresh">
         <RefreshCw :size="15" />
       </WlButton>
     </div>
-    <p v-if="failure" role="alert">
-      {{ failure }}
+    <p v-if="failure || (picker && error)" role="alert">
+      {{ failure || error }}
     </p>
     <p v-else class="note">
-      {{ scopeHint }}
+      {{ picker ? 'Выбери действие для запущенной программы. Оно сохранится сразу и сработает при включении «Игры».' : scopeHint }}
     </p>
     <p v-if="loading" class="note" role="status">
       Измеряем нагрузку…
     </p>
     <div v-else-if="!list.length && !failure" class="surface blank">
       <strong v-if="query.trim()">Ничего не нашлось</strong>
+      <strong v-else-if="picker">Нет новых программ для добавления</strong>
       <strong v-else-if="filter === 'saved'">Правил пока нет</strong>
       <strong v-else-if="filter === 'heavy'">Сейчас нет тяжёлых приложений</strong>
       <strong v-else>Пока нет открытых приложений</strong>
@@ -166,7 +175,7 @@ onMounted(refresh)
         <div v-else class="choice">
           <div class="modes row" role="group" :aria-label="`Действие для ${ row.path}`">
             <button
-              v-for="mode in modes" :key="mode.value" class="row"
+              v-for="mode in picker ? modes.slice(1) : modes" :key="mode.value" class="row"
               :disabled="locked || (mode.value !== 'off' && !row.live) || (mode.value === 'eco' && !row.live?.eco) || (row.mode === 'off' && total >= 32 && mode.value !== 'off')"
               :title="mode.title" :aria-pressed="mode.value === row.mode"
               @click="mode.value !== row.mode && change(row.path, mode.value)"
@@ -184,7 +193,7 @@ onMounted(refresh)
     <p v-if="total >= 32" class="note">
       Сохранено 32 правила. Чтобы добавить новое, убери одно из старых.
     </p>
-    <p class="note">
+    <p v-if="!picker" class="note">
       «Ниже обычного» снижает приоритет CPU. В режиме «Эко» Windows экономит ресурсы с помощью EcoQoS. Оба действия оставляют приложение открытым. «Не менять» удаляет правило.
     </p>
   </div>
@@ -197,6 +206,8 @@ onMounted(refresh)
 h2 { margin:0; font-size:17px; color:var(--wl-text) }
 p { line-height:1.5; margin:4px 0 0 }
 .bar { display:grid; grid-template-columns:minmax(0,1fr) auto auto; gap:12px; padding:2px 0 }
+.picker { max-height:64vh; overflow:auto; padding:1px 6px 1px 1px; scrollbar-width:thin }
+.picker .bar { grid-template-columns:minmax(0,1fr) auto; position:sticky; top:0; z-index:1; background:var(--wl-bg-raised) }
 .hint { gap:8px; flex-wrap:wrap }
 .hint button { margin-left:auto }
 .item { position:relative; padding:15px 17px; display:grid; grid-template-columns:34px minmax(0,1fr) auto; align-items:center; gap:14px }

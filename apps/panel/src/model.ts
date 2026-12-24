@@ -9,8 +9,12 @@ import { confirmServer, getProjects, getStatus, signal, windowAction } from './c
 import { toggleException } from './policies'
 import { match, onlyIdentity, same, updateDraft } from './selection'
 
-export const pages = { apps: 'Приложения', agents: 'ИИ-агенты', automation: 'Автоматика', overview: 'Обзор', projects: 'Проекты', docker: 'Docker', diagnostics: 'Диагностика', servers: 'Забытые серверы' }
-export const page = ref<Page>('overview')
+export const pages = { group: 'Игровая группа', apps: 'Приложения', agents: 'ИИ-агенты', automation: 'Автоматика', overview: 'Обзор', projects: 'Проекты', docker: 'Docker', diagnostics: 'Диагностика', servers: 'Забытые серверы' }
+type Destination = Page | 'group'
+export const page = ref<Destination>('overview')
+export const section = computed(() => ['projects', 'apps', 'docker', 'servers'].includes(page.value) ? 'group' : page.value)
+export const dockerDirty = ref(false)
+export const leaving = shallowRef<{ next: Destination, focus: string | null }>()
 export const opened = ref<string | null>(null)
 export const current = shallowRef<Status>()
 export const policies = computed(() => current.value?.policies)
@@ -36,7 +40,6 @@ export function reset(clear = false) {
 }
 export const chosen = computed(() => match(selected.value))
 export const checked = computed(() => match(draft.value))
-export const group = computed(() => projects.value.filter(p => p.members.some(chosen.value) || (p.root && watched.value.includes(p.root))))
 export const pending = ref(false)
 export const switching = ref(false)
 export const loading = ref(false)
@@ -63,15 +66,20 @@ let firstInventory: Promise<void> | undefined
 
 function needsProjects() {
   return page.value === 'projects'
-    || (!policies.value?.node.enabled && (selected.value.length > 0 || watched.value.length > 0))
 }
 
-export function navigate(next: Page, focus: string | null = null) {
-  if (page.value !== next)
+export function navigate(next: Destination, focus: string | null = null, discard = false) {
+  const entering = page.value !== next
+  if (entering && !discard && ((page.value === 'projects' && changed.value) || (page.value === 'docker' && dockerDirty.value))) {
+    leaving.value = { next, focus }
+    return
+  }
+  leaving.value = undefined
+  if (entering)
     reset()
   opened.value = focus
   page.value = next
-  if (next === 'projects' && (projectsDirty || (current.value && !sampled.value && !loading.value) || focus?.startsWith('search:')))
+  if (next === 'projects' && current.value && (entering || projectsDirty || focus?.startsWith('search:')))
     void refresh()
 }
 
@@ -136,7 +144,7 @@ export async function refresh() {
   }
   finally {
     loading.value = false
-    if (projectsDirty && (page.value === 'projects' || !game.value))
+    if (projectsDirty && needsProjects())
       void refresh()
   }
 }
@@ -158,7 +166,7 @@ export async function run(kind: Action) {
       : kind === 'choose' ? { kind, members: draft.value.map(onlyIdentity), watch: roots.value } : { kind })
     read(result)
     if ((kind === 'choose' || (typeof kind === 'object' && kind.kind === 'docker')) && !result.error)
-      navigate('overview')
+      navigate('overview', null, true)
   }
   catch (e) {
     actionError.value = message(e)
@@ -180,7 +188,7 @@ export async function askServer(scan: number, item: Identity) {
     if (!result)
       return false
     read(result)
-    void refresh()
+    projectsDirty = true
     return true
   }
   finally {

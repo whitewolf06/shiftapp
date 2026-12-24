@@ -52,7 +52,7 @@ const modes = computed(() => [
   },
   {
     key: 'game', label: 'Игра', icon: Gamepad2, selected: game.value,
-    action: target.value ? 'Включить игровой режим' : 'Выбрать проекты', hint: summary.value,
+    action: target.value ? 'Включить игровой режим' : 'Настроить игровую группу', hint: summary.value,
     hotkey: target.value && current.value?.keys[2] ? 'Ctrl + Alt + F11' : '',
   },
 ] as const)
@@ -61,7 +61,7 @@ function toggle() {
   if (game.value || target.value)
     void run(game.value ? 'work' : 'game')
   else
-    navigate('projects')
+    navigate('group')
 }
 </script>
 

@@ -4,14 +4,14 @@ import type { SortKey } from './containerStats'
 import type { Choice } from './docker'
 import { ArrowDown, ArrowUp, ArrowUpDown, Check, Undo2 } from '@lucide/vue'
 import { WlButton, WlCheckbox, WlInput, WlSegmented } from 'legato-ui'
-import { computed, ref, shallowRef, watch } from 'vue'
+import { computed, onUnmounted, ref, shallowRef, watch } from 'vue'
 import { getContainers } from './client'
 import { orderBy, useContainerStats } from './containerStats'
 import { available, bounds, displayLimit, matches, problem, samePlan, suggested, toChoice, toItem } from './docker'
 import DockerGroup from './DockerGroup.vue'
 import DockerSummary from './DockerSummary.vue'
 import GameRule from './GameRule.vue'
-import { busy, current, except, game, opened, policies, run } from './model'
+import { busy, current, dockerDirty, except, game, opened, policies, run } from './model'
 import { memory, percent } from './selection'
 
 const containers = shallowRef<Container[]>([])
@@ -33,6 +33,8 @@ const saved = computed(() => current.value?.docker?.items ?? [])
 const items = computed(() => draft.value.map(toItem))
 const pauses = computed(() => draft.value.filter(d => d.mode === 'pause').length)
 const changed = computed(() => !samePlan(items.value, saved.value))
+watch(changed, value => { dockerDirty.value = value }, { immediate: true })
+onUnmounted(() => { dockerDirty.value = false })
 const locked = computed(() => busy.value || game.value || loading.value)
 const rows = computed(() => containers.value.map((c) => {
   const choice = auto.value ? undefined : draft.value.find(d => matches(c, d))
