@@ -10,6 +10,14 @@ export interface Details {
   branches?: string | null
 }
 export interface Row extends Details, DriveValues<string> {
+  foreground_exe?: string
+  foreground_pid?: string
+  foreground_creation?: string
+  frame_state?: string
+  fps?: string
+  frame_peak_ms?: string
+  frame_ago_ms?: string
+  frame_us?: string
   shiftapp_utc: string
   elapsed_ms?: string
   docker?: string
@@ -30,7 +38,7 @@ export interface Row extends Details, DriveValues<string> {
   node_cpu_pct?: string
   wsl_cpu_pct?: string
 }
-const kinds = ['cpu', 'gpu', 'ram', 'disk', 'disk_latency', 'growth', 'mark', 'work', 'game', 'gap'] as const
+const kinds = ['cpu', 'gpu', 'ram', 'disk', 'disk_latency', 'growth', 'mark', 'work', 'game', 'gap', 'frame'] as const
 const incidentKinds = new Set<unknown>(kinds)
 export interface Incident {
   kind: typeof kinds[number]

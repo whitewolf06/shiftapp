@@ -76,6 +76,9 @@ const sizes = ['ram_available_mib', 'ram_total_mib', 'commit_free_mib', 'vram_us
   'wsl_ws_mib', 'group_ws_mib', 'node_ws_mib', 'foreground_ws_mib'] as const
 const temperatures = ['cpu_temp_c', 'gpu_temp_c'] as const
 type Reading = DriveValues<number | null> & Record<typeof loads[number] | typeof sizes[number] | typeof temperatures[number], number | null> & {
+  fps?: number | null
+  frame_state?: string
+  foreground_exe?: string | null
   growth?: string | null
   top_cpu?: string | null
   branches?: string | null
@@ -85,6 +88,7 @@ type Reading = DriveValues<number | null> & Record<typeof loads[number] | typeof
 }
 
 interface Diagnostics {
+  fps_permission?: string | null
   recording: boolean
   auto: boolean
   automatic: boolean
@@ -162,7 +166,7 @@ type Request =
   | { kind: 'choose', members: Identity[], watch: string[] }
   | { kind: 'docker', items: DockerItem[] }
   | ({ kind: 'confirmserver', scan: number } & Identity)
-type Signal = 'painted' | 'loaded'
+type Signal = 'painted' | 'loaded' | 'capturefps'
 interface Tauri {
   core: { invoke: (command: string, args: { request: Request | { kind: Signal | 'servers' | 'projects' | 'containers' | 'containerstats' | 'outside' | 'applist' | 'appicons', error?: string } }) => Promise<unknown> }
   window: { getCurrentWindow: () => DesktopWindow }
@@ -188,6 +192,9 @@ const identity = (x: unknown): x is Identity => record(x) && integer(x.pid) && x
   && typeof x.creation === 'string' && /^\d{1,20}$/.test(x.creation)
 function reading(x: unknown): x is Reading {
   return record(x) && ['growth', 'top_cpu', 'branches', 'cores', 'outside', 'outside_docker'].every(k => x[k] == null || typeof x[k] === 'string')
+    && (x.fps == null || (typeof x.fps === 'number' && Number.isFinite(x.fps) && x.fps >= 0))
+    && (x.frame_state == null || typeof x.frame_state === 'string')
+    && (x.foreground_exe == null || typeof x.foreground_exe === 'string')
     && validDrive(x) && loads.every(key => percent(x[key])) && sizes.every(key => memory(x[key]))
     && temperatures.every(key => x[key] === null || Number.isFinite(x[key]))
 }
@@ -196,6 +203,7 @@ function diagnostics(x: unknown): x is Diagnostics {
   return record(x) && typeof x.recording === 'boolean' && typeof x.auto === 'boolean'
     && typeof x.automatic === 'boolean' && integer(x.bytes) && integer(x.limit) && x.limit > 0
     && (x.marks === undefined || integer(x.marks))
+    && (x.fps_permission == null || (typeof x.fps_permission === 'string' && /^\d{1,20}$/.test(x.fps_permission)))
     && integer(x.files) && integer(x.samples) && (x.error === null || typeof x.error === 'string')
     && (x.latest === null || reading(x.latest))
 }

@@ -7,6 +7,7 @@ import Graph from './Graph.vue'
 import { current, history, navigate } from './model'
 
 const period = ref('5')
+const live = computed(() => current.value?.diagnostics?.recording ? current.value.diagnostics.latest : null)
 const periods = ['1', '5', '15'].map(value => ({ label: `${value} мин`, value }))
 const guard = computed(() => current.value?.agents?.guard)
 const disk = computed(() => guard.value?.sample.disk)
@@ -39,6 +40,9 @@ const elapsed = computed(() => {
       <Graph v-if="gpu != null" id="gpu" title="Видеокарта" color="third" :period="Number(period)" />
     </div>
     <div class="row drive" data-testid="drive-details">
+      <button v-if="live?.fps != null" class="link" @click="navigate('diagnostics')">
+        {{ live.foreground_exe }} · {{ Math.round(live.fps) }} FPS
+      </button>
       <b class="row"><HardDrive :size="16" />Диск C:</b>
       <template v-if="disk">
         <span>Чтение <strong>{{ driveNumber(disk.read_ms, ' мс') }}</strong></span>

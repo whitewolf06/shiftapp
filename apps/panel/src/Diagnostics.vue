@@ -3,6 +3,7 @@ import { Activity, Circle, Cpu, FolderOpen, Gpu, HardDrive, MemoryStick, Play, S
 import { WlButton, WlSwitch } from 'legato-ui'
 import { computed } from 'vue'
 import DriveReading from './DriveReading.vue'
+import FrameAccess from './FrameAccess.vue'
 import History from './History.vue'
 import { busy, current, run } from './model'
 import { amount, percent } from './selection'
@@ -22,7 +23,7 @@ const sources = computed(() => [
 ])
 const note = computed(() => {
   if (!log.value?.recording)
-    return 'CPU, память и GPU замеряем раз в секунду. Диск C: и Docker — примерно раз в две секунды.'
+    return 'Записываем кадры активного окна DirectX. CPU, память и GPU замеряем раз в секунду, диск C: и Docker — примерно раз в две секунды.'
   return log.value.automatic
     ? 'Запись закончится при возврате в «Работу».'
     : 'Запись идёт и при закрытой панели. Останови её здесь или в трее.'
@@ -87,6 +88,7 @@ function temperature(value?: number | null) {
       <p v-if="log.error" role="alert">
         {{ log.error }}
       </p>
+      <FrameAccess v-if="log.recording" :needed="!!log.fps_permission" />
     </section>
 
     <History :recording="log.recording" :files="log.files" :samples="log.samples" />

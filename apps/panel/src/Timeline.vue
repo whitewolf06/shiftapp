@@ -141,6 +141,7 @@ svg { width:100%; height:100%; overflow:visible }
 .cursor,.event.mark,.event.gap { border-left:1px dashed currentColor; height:100% }
 .event { width:4px; height:5px; background:var(--amber); top:-6px; transform:translateX(-50%); border-radius:4px }
 .event.work,.event.game { display:none }
+.event.frame { top:0; height:100%; border-radius:0; width:2px; opacity:.58 }
 .event.disk,.event.disk_latency { background:var(--disk) }
 .event.mark,.event.gap { background:none; top:0; color:var(--amber); border-radius:0; width:0 }
 .event.mark::before { content:''; display:block; width:7px; height:7px; transform:translate(-4px,-7px) rotate(45deg); background:currentColor }

@@ -192,6 +192,7 @@ export function installTestClient(version) {
               ].join('|'),
             }
             if (!old && i !== 46) {
+              Object.assign(row, { foreground_exe: 'Racer.exe', foreground_pid: '55', foreground_creation: '650', frame_state: 'live', frame_peak_ms: i === 66 ? '120' : '16', frame_us: [i === 66 ? 120000 : 16000, ...Array.from({ length: 60 }, () => 16000)].join('|') })
               const t = i - i % 2
               const spike = 1 / (1 + ((t - 42) / 3) ** 2)
               row.disk_c_busy_pct = String(Math.round(7 + Math.cos(t / 4) * 4 + spike * 91))
@@ -212,7 +213,7 @@ export function installTestClient(version) {
             }
             return row
           })
-          const disk = old ? [] : [[40, 'disk_latency', 125.5], [42, 'disk', 96]]
+          const disk = old ? [] : [[40, 'disk_latency', 125.5], [42, 'disk', 96], [66, 'frame', 120]]
           const events = [...disk, [66, 'cpu', 97.4], [80, 'mark'], [81, 'game'], [130, 'work']]
             .map(([at, kind, value = null]) => ({ at, kind, value, utc: utc(at) }))
           const page = { start, count: samples, rows, events, marks: [80], has_docker: !old, has_disk: !old }

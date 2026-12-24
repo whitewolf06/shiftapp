@@ -6,6 +6,7 @@ import { computed, ref, shallowRef, watch } from 'vue'
 import Background from './Background.vue'
 import { frames, memory, mib } from './diagnosticSources'
 import DriveReading from './DriveReading.vue'
+import FramePlot from './FramePlot.vue'
 import { compare, timestamp } from './history'
 import LoadDetails from './LoadDetails.vue'
 import { fromHistory } from './outside'
@@ -113,6 +114,7 @@ function page(offset: number) {
         <strong class="profile" :class="{ game: row.game === '1' }">{{ row.game === '1' ? 'Игра' : 'Работа' }}</strong>
       </div>
       <Timeline :rows :frames="readings" :cursor :start="data.start" :events :docker :source="pin?.id" @select="select" />
+      <FramePlot :rows :cursor :events @select="select" @pick="pick" />
       <DriveReading v-if="data.has_disk" :data="row" />
       <p v-else-if="!live" class="muted">
         Диск C: в этой записи ещё не отслеживался.

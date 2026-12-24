@@ -24,6 +24,7 @@ export function time(utc: string, fine = false) {
 
 export function incidentTitle(e: Incident) {
   switch (e.kind) {
+    case 'frame': return `Длинный кадр · ${amount(e.value ?? 0)} мс`
     case 'mark': return 'Метка зависания'
     case 'game': return 'Включена «Игра»'
     case 'work': return 'Возврат к работе'
