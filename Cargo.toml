@@ -1,0 +1,8 @@
+[workspace]
+members = ["crates/shift-core"]
+resolver = "3"
+
+[profile.release]
+strip = true
+lto = "thin"
+codegen-units = 1

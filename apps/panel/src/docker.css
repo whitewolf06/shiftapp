@@ -1,0 +1,40 @@
+.manager { display:flex; flex-direction:column; height:100%; min-height:390px; gap:14px }
+.listing { overflow:auto; scrollbar-width:thin; flex:1; min-height:115px }
+.grid { display:grid; grid-template-columns:minmax(0,1fr) 78px 88px 98px 285px; gap:10px; align-items:center; padding:0 16px }
+.header { position:sticky; z-index:1; top:0; min-height:37px; font-size:12px; color:var(--wl-text-2); background:var(--wl-bg-soft) }
+.sort { gap:5px; height:36px; justify-self:start }
+.sort:hover, .sorted { color:var(--wl-text-accent) }
+.cpu { font-weight:550; min-height:27px; padding-top:1px }
+.meter { margin-top:5px; width:80%; height:4px; background:var(--wl-border); border-radius:2px }
+.meter i { display:block; height:100%; background:var(--primary); border-radius:inherit }
+section { border-top:1px solid var(--line) }
+section:hover { background:var(--wl-bg-hover) }
+.chosen { background:color-mix(in srgb,var(--wl-accent-soft) 50%,var(--wl-bg-raised)) }
+.entry { min-height:63px; white-space:nowrap; font-size:13px }
+.identity { gap:12px }
+.identity > div { min-width:0 }
+.identity span, small { display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+.identity span { font-size:14px; font-weight:550 }
+small { font-size:12px; color:var(--wl-text-3); margin-top:3px }
+.action { gap:10px }
+.action > :last-child:not(:first-child) { width:106px }
+.note, .warning { font-size:13px; line-height:1.45; overflow-wrap:anywhere }
+.warning { color:var(--amber) }
+.issue { padding:0 18px 9px; text-align:right }
+footer { font-size:13px; font-weight:500 }
+@media (max-width:1100px), (max-height:620px) {
+  .manager { gap:10px }
+  .grid { grid-template-columns:minmax(0,1fr) 65px 77px 85px 252px; padding:0 12px; gap:8px }
+  .entry { min-height:54px }
+  .identity { gap:8px }
+  .action { gap:6px }
+  .action > :last-child:not(:first-child) { width:87px }
+}
+.auto .grid { grid-template-columns:minmax(0,1fr) 12% 13% 14% 178px }
+.auto .entry { min-height:56px }
+.auto .entry > :last-child { font-size:13px }
+@media (max-height:620px) {
+  .manager { min-height:380px; gap:7px }
+  .entry { min-height:50px }
+  footer { font-size:12px }
+}
