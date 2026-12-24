@@ -29,20 +29,22 @@ struct Cell {
     serial: AtomicU64,
     time: AtomicU64,
     stream: AtomicU64,
+    duration_us: AtomicU64,
 }
 impl Bus {
-    // Only the single ProcessTrace thread publishes records. All cross-process fields
+    // Only the PresentMon reader publishes records. All cross-process fields
     // are atomic, including the serial checked on both sides of a possible wrap.
-    pub fn publish(&self, time: u64, pid: u32, chain: u32) {
+    pub fn publish(&self, time: u64, pid: u32, chain: u32, duration_us: u64) {
         let n = self.head.load(SeqCst).wrapping_add(1);
         let c = &self.cells[(n % N) as usize];
         c.serial.store(0, SeqCst);
         c.time.store(time, SeqCst);
+        c.duration_us.store(duration_us, SeqCst);
         c.stream.store((pid as u64) << 32 | chain as u64, SeqCst);
         c.serial.store(n, SeqCst);
         self.head.store(n, SeqCst);
     }
-    pub fn drain(&self, cursor: &mut u64, mut take: impl FnMut(u64, u32, u32)) -> bool {
+    pub fn drain(&self, cursor: &mut u64, mut take: impl FnMut(u64, u32, u32, u64)) -> bool {
         let end = self.head.load(SeqCst);
         let prev = std::mem::replace(cursor, end);
         if end.wrapping_sub(prev) > N || end < prev {
@@ -55,11 +57,12 @@ impl Bus {
                 return false;
             }
             let t = c.time.load(SeqCst);
+            let us = c.duration_us.load(SeqCst);
             let s = c.stream.load(SeqCst);
             if c.serial.load(SeqCst) != n {
                 return false;
             }
-            take(t, (s >> 32) as u32, s as u32);
+            take(t, (s >> 32) as u32, s as u32, us);
         }
         true
     }
@@ -75,7 +78,7 @@ pub fn ticks() -> u64 {
 pub struct Mapping(MEMORY_MAPPED_VIEW_ADDRESS, HANDLE);
 impl Mapping {
     pub fn new(key: u64, create: bool) -> Result<Self> {
-        let name = HSTRING::from(format!("Local\\ShiftFPS-v1-{key}"));
+        let name = HSTRING::from(format!("Local\\ShiftFPS-v2-{key}"));
         let size = size_of::<Bus>();
         // SAFETY: fixed-size, page-aligned mapping. A fresh section is zero-filled;
         // opening an undersized object fails. View lifetime is owned by Mapping.
@@ -126,12 +129,15 @@ fn bounded_cross_view() {
     let a = Mapping::new(id, true).unwrap();
     let b = Mapping::new(id, false).unwrap();
     let mut cursor = 0;
-    b.bus().publish(13, 42, 7);
+    b.bus().publish(13, 42, 7, 8200);
     let mut events = vec![];
-    assert!(a.bus().drain(&mut cursor, |t, p, s| events.push((t, p, s))));
-    assert_eq!(events, [(13, 42, 7)]);
+    assert!(
+        a.bus()
+            .drain(&mut cursor, |t, p, s, d| events.push((t, p, s, d)))
+    );
+    assert_eq!(events, [(13, 42, 7, 8200)]);
     for i in 0..=N {
-        b.bus().publish(i, 3, 4)
+        b.bus().publish(i, 3, 4, 12000)
     }
-    assert!(!a.bus().drain(&mut cursor, |_, _, _| panic!()));
+    assert!(!a.bus().drain(&mut cursor, |_, _, _, _| panic!()));
 }

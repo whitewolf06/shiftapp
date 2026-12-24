@@ -6,6 +6,8 @@ $ErrorActionPreference='Stop'
 $root=Split-Path -Parent $PSScriptRoot
 Push-Location -LiteralPath $root
 try {
+    . "$PSScriptRoot/lib/PresentMon.ps1"
+    $collector=Get-DisplayCollector -Root $root -Offline:$Offline
     $tauri='apps/panel/src-tauri'
     $coreTarget=if ($SideBySide) { 'target/side-by-side' } else { 'target' }
     $version=(Get-Content -Raw -LiteralPath "$tauri/tauri.conf.json" | ConvertFrom-Json).version
@@ -41,12 +43,15 @@ try {
     Copy-ReleasePart "$coreTarget/release/shift-core.exe" "$folder/ShiftApp.exe"
     Copy-ReleasePart "$coreTarget/release/shift-mcp.exe" "$folder/shift-mcp.exe"
     Copy-ReleasePart "$coreTarget/release/shift-fps.exe" "$folder/shift-fps.exe"
+    Copy-ReleasePart $collector "$coreTarget/release/PresentMon-2.6.1-x64.exe"
+    Copy-ReleasePart $collector "$folder/PresentMon-2.6.1-x64.exe"
+    Copy-ReleasePart 'licenses/PresentMon.txt' "$folder/licenses/PresentMon.txt"
     Copy-ReleasePart "$tauri/target/release/shift-ui.exe" "$folder/shift-ui.exe"
     foreach ($name in 'OFL.txt','Onest-OFL.txt','FONTLOG.txt') {
         Copy-ReleasePart "crates/shift-core/assets/fonts/$name" "$folder/licenses/$name"
     }
     Copy-ReleasePart 'apps/panel/dist/licenses.txt' "$folder/licenses/panel.txt"
     $zip=Join-Path $root "target/portable/ShiftApp-$version-windows-x64.zip"
-    Compress-Archive -LiteralPath "$folder/ShiftApp.exe","$folder/shift-ui.exe","$folder/shift-mcp.exe","$folder/shift-fps.exe","$folder/licenses" -DestinationPath $zip -Force
+    Compress-Archive -LiteralPath "$folder/ShiftApp.exe","$folder/shift-ui.exe","$folder/shift-mcp.exe","$folder/shift-fps.exe","$folder/PresentMon-2.6.1-x64.exe","$folder/licenses" -DestinationPath $zip -Force
     Write-Output $zip
 } finally { Pop-Location }

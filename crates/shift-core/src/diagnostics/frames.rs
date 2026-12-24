@@ -15,8 +15,9 @@ pub(super) struct Metrics {
 #[derive(Default)]
 struct Stream {
     target: Option<(u32, u64)>,
-    last: Option<(u32, u64)>,
-    pending: Vec<(u64, u32, u32)>,
+    last: Option<u32>,
+    focus_since: u64,
+    pending: Vec<(u64, u32, u32, u64)>,
     boundary: u64,
 }
 
@@ -30,51 +31,49 @@ impl Stream {
             ..Default::default()
         };
         if !same {
+            self.focus_since = end;
             self.last = None
         }
-        let mut streams = HashMap::<u32, Vec<u64>>::new();
-        self.pending.retain(|&(time, pid, chain)| {
+        let mut streams = HashMap::<u32, Vec<(u64, u64)>>::new();
+        self.pending.retain(|&(time, pid, chain, us)| {
             if time > end {
                 return true;
             }
-            if time > start && target.is_some_and(|t| t.0 == pid) {
-                streams.entry(chain).or_default().push(time);
+            if time > start
+                && target.is_some_and(|t| t.0 == pid)
+                && us > 0
+                && us <= 86_400_000_000
+                && time.saturating_sub(us.saturating_mul(hz) / 1_000_000) >= self.focus_since
+            {
+                streams.entry(chain).or_default().push((time, us));
             }
             false
         });
         let Some((chain, mut times)) = streams
             .into_iter()
-            .max_by_key(|(id, t)| (t.len(), Some(*id) == self.last.map(|x| x.0)))
+            .max_by_key(|(id, t)| (t.len(), Some(*id) == self.last, *id))
         else {
             return result;
         };
+        // Each row already measures a complete on-screen interval. Gaps
+        // between reports (including missing data) are never treated as stalls.
+        self.last = Some(chain);
         times.sort_unstable();
-        let mut intervals = Vec::new();
+        times.dedup_by_key(|v| v.0);
+        let mut intervals = Vec::with_capacity(times.len());
         let mut peak = (0, 0);
-        for time in times {
-            if let Some((id, prev)) = self.last.replace((chain, time))
-                && same
-                && id == chain
-                && time > prev
-            {
-                let us = (time - prev).saturating_mul(1_000_000) / hz;
-                if us > 0 {
-                    intervals.push(us);
-                    if us > peak.0 {
-                        peak = (us, time)
-                    }
-                }
+        for (time, us) in times {
+            intervals.push(us);
+            if us > peak.0 {
+                peak = (us, time)
             }
-        }
-        if intervals.is_empty() {
-            return result;
         }
         if intervals.len() > 2048 {
             result.frame_state = "lost";
             return result;
         }
         let total = intervals.iter().sum::<u64>();
-        result.frame_state = "live";
+        result.frame_state = "displayed";
         result.fps = Some((intervals.len() as f64 * 10_000_000.0 / total as f64).round() / 10.);
         result.frame_peak_ms = Some(peak.0 as f64 / 1000.);
         result.frame_ago_ms = Some((end - peak.1).saturating_mul(1000) / hz);
@@ -114,6 +113,9 @@ impl Frames {
             return Self::default();
         };
         path.set_file_name("shift-fps.exe");
+        if !path.with_file_name("PresentMon-2.6.1-x64.exe").is_file() {
+            return Self::default();
+        }
         if Command::new(path).arg(key.to_string()).spawn().is_err() {
             return Self::default();
         }
@@ -154,11 +156,11 @@ impl Frames {
         }
         let loss = bus.loss.load(SeqCst);
         let mut late = false;
-        let ok = bus.drain(&mut self.cursor, |time, pid, chain| {
+        let ok = bus.drain(&mut self.cursor, |time, pid, chain, us| {
             if time <= self.stream.boundary && target.is_some_and(|x| x.0 == pid) {
                 late = true
             }
-            self.stream.pending.push((time, pid, chain))
+            self.stream.pending.push((time, pid, chain, us))
         });
         if loss != std::mem::replace(&mut self.loss, loss)
             || !ok
@@ -183,31 +185,40 @@ impl Drop for Frames {
 mod tests {
     use super::*;
     #[test]
-    fn aligns_delayed_frames_and_never_joins_apps_or_chains() {
+    fn displayed_intervals_are_aligned_without_bridging_streams_or_gaps() {
         let target = Some((7, 42));
         let mut s = Stream {
             pending: vec![
-                (100, 7, 1),
-                (150, 8, 1),
-                (110, 7, 1),
-                (120, 7, 1),
-                (121, 7, 2),
-                (220, 7, 1),
-                (230, 7, 1),
+                (100, 7, 1, 20000),
+                (150, 8, 1, 50000),
+                (110, 7, 1, 10000),
+                (120, 7, 1, 10000),
+                (121, 7, 2, 60000),
+                (220, 7, 1, 100000),
+                (220, 7, 1, 100000),
+                (230, 7, 1, 10000),
             ],
             ..Default::default()
         };
         assert!(s.sample(100, 1000, target).fps.is_none());
         let m = s.sample(225, 1000, target);
+        assert_eq!(m.frame_state, "displayed");
         assert_eq!(m.frame_us.as_deref(), Some("10000|10000|100000"));
         assert_eq!(
             (m.fps, m.frame_peak_ms, m.frame_ago_ms),
             (Some(25.), Some(100.), Some(5))
         );
         assert_eq!(s.sample(240, 1000, target).fps, Some(100.));
-        s.pending.push((265, 7, 2));
-        assert!(s.sample(280, 1000, target).fps.is_none());
-        s.pending.push((290, 7, 2));
-        assert!(s.sample(300, 1000, Some((7, 43))).fps.is_none());
+        s.pending.push((2265, 7, 2, 16000));
+        assert_eq!(s.sample(2280, 1000, target).frame_peak_ms, Some(16.));
+        s.pending.push((2290, 7, 2, 30000));
+        assert!(s.sample(2300, 1000, Some((7, 43))).fps.is_none());
+        s.pending.push((2800, 7, 2, 549000));
+        assert!(s.sample(2810, 1000, Some((7, 43))).fps.is_none());
+        s.pending.push((3349, 7, 2, 549000));
+        assert_eq!(
+            s.sample(3380, 1000, Some((7, 43))).frame_peak_ms,
+            Some(549.)
+        );
     }
 }

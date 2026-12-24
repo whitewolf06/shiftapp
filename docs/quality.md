@@ -68,7 +68,7 @@
 
 ## Как проверить время кадров
 
-- [Сборщик](../crates/shift-core/src/bin/shift-fps.rs) отфильтровывает тестовые вызовы. [Жизненный цикл](../crates/shift-core/tests/frame_capture.rs) проверяет запуск, отказ Windows или рабочий сеанс, затем выход. [Расчёт](../crates/shift-core/src/diagnostics/frames.rs) проверяет интервалы 10, 10, 100 мс, смену цепочки вывода и повторное использование PID. В истории для этого примера ожидаются 25 FPS и пик 100 мс.
+- [Сборщик](../crates/shift-core/src/bin/shift-fps.rs) проверяем на парных вызовах и пропусках. Для [проверки запуска](../crates/shift-core/tests/frame_capture.rs) положи проверенный PresentMon рядом с отладочным shift-fps.exe. Для ручной сверки возьми [test_case_2.etl](https://github.com/GameTechDev/PresentMon/tree/v2.6.1/Tests/Gold), запусти PresentMon с `--etl_file test_case_2.etl --output_stdout --no_console_stats --v2_metrics --qpc_time --exclude_dropped --no_track_input --no_track_gpu`, сохрани stdout в `target/pm-probe.csv` в UTF-8. Запусти `cargo test -p shift-core --bin shift-fps intel_gold_replay -- --ignored`. Сверь с test_case_2_v2.csv без NA в DisplayedTime. Для сборки без сети нужен проверенный файл target/PresentMon-2.6.1-x64.exe. Обычная сборка загружает его с GitHub.
 - [Тесты панели](../apps/panel/tests/frameStats.test.ts) проверяют 1% Low, совпадение пиков за длинную паузу и разделение режимов. На тестовой записи выбери 120 мс в «Просадках» и проверь пик CPU 97,4%, процесс и контейнер на 66-й секунде.
 - На игре проверь разрешение Windows, отклик без открытой панели и исчезновение сборщика после остановки. Сверь те же значения после открытия CSV. Сравни время кадра и расход ресурсов с записью и без неё по [методике](performance.md#проверка-в-игре).
 
