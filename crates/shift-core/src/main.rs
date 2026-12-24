@@ -82,6 +82,7 @@ struct App {
     panel: panel::Panel,
     diagnostics: diagnostics::Diagnostics,
     monitor: guard::Monitor,
+    dialogs: guard::Dialogs,
     protection: guard::Settings,
     worker: Worker,
     state: State,
@@ -106,6 +107,7 @@ fn run(config: Config) -> Result<(), String> {
     let popup = Popup::create(window.0, &config);
     let mut app = App {
         monitor,
+        dialogs: guard::Dialogs::default(),
         protection: state.agents.protection(),
         panel: panel::Panel::default(),
         diagnostics: diagnostics::Diagnostics::new(&config.dir),

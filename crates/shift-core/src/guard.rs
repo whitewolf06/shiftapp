@@ -6,8 +6,9 @@ mod pressure;
 #[cfg(test)]
 mod tests;
 
-pub use history::{Events, Stage};
-use history::{Incident, KEEP, Outcome, Point};
+pub(crate) use dialog::Dialogs;
+pub use history::{Events, Incident, Stage};
+use history::{KEEP, Outcome, Point};
 pub use monitor::{Monitor, start};
 pub(crate) use pressure::Disk;
 pub use pressure::Sample;
@@ -66,41 +67,6 @@ pub fn now_ms() -> u64 {
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()
         .as_millis() as u64
-}
-
-impl crate::App {
-    pub(crate) fn relieve(&mut self) {
-        self.state.agents.reset_load();
-        self.monitor.changed();
-    }
-    pub(crate) fn pressure(&mut self) {
-        let view = &self.state.agents;
-        let Some(text) = view.notice() else { return };
-        let Some(row) = view.guard_events().pop_front() else {
-            return;
-        };
-        if row.stage != Stage::Watch && self.diagnostics.status().recording {
-            let _ = self.diagnostics.mark();
-        }
-        if self.config.test {
-            return;
-        }
-        let ask = row.stage == Stage::Pending;
-        let id = row.at_ms;
-        if row.stage != Stage::Watch
-            && !dialog::show(
-                view.clone(),
-                self.hwnd.0 as isize,
-                row,
-                self.popup.as_ref().is_some_and(|p| p.light()),
-            )
-        {
-            if ask && view.answer(id, false) {
-                self.monitor.changed();
-            }
-            self.tray.warn(&text);
-        }
-    }
 }
 
 impl Guard {
@@ -210,9 +176,9 @@ impl Guard {
         self.enforce(budget, false);
     }
 
-    pub fn manual(&mut self, budget: &mut Budget, at: u64) {
+    pub fn manual(&mut self, budget: &mut Budget, at: u64) -> Option<Incident> {
         if self.detector.active == Some(Cause::Manual) {
-            return;
+            return self.rows.front().cloned();
         }
         self.finish(at, Outcome::Released);
         self.detector.manual();
@@ -221,6 +187,7 @@ impl Guard {
         }
         self.begin(Cause::Manual, Stage::Limited, at, budget.game);
         self.enforce(budget, true);
+        None
     }
 
     pub fn decide(&mut self, budget: &mut Budget, id: u64, yes: bool) -> bool {

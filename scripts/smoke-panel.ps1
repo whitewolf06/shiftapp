@@ -114,11 +114,11 @@ try {
         throw 'Missing tray or hotkeys. Try -WithShift.'
     }
     Send-CoreMessage 0x111 111
-    $steps = @('relief','selected','game')
+    $steps = @('relief','repeat-relief','selected','game')
     if ($DockerStats) { $steps += 'counters' }
     foreach ($step in ($steps + 'navigate' + 'start-game' + 'stop-game' + 'done')) {
         $null = Wait-TestFile $step
-        if ($step -eq 'relief') { Send-CoreMessage 0x312 5 }
+        if ($step -in 'relief','repeat-relief') { Send-CoreMessage 0x312 5 }
         $expected = if ($step -eq 'game') { 'BelowNormal' } else { 'Normal' }
         $child.Refresh()
         if ($child.HasExited -or $child.PriorityClass -ne $expected) { throw "Wrong priority at $step." }

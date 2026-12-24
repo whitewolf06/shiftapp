@@ -148,3 +148,25 @@ fn settings_are_strict() {
             .is_err()
     );
 }
+
+#[test]
+fn manual_release_clears_pressure_and_repeat_does_not_restart_recovery() {
+    let (mut g, mut b) = (Guard::default(), Budget::default());
+    assert!(g.manual(&mut b, 1).is_none());
+    tick(&mut g, &mut b, ok(), 4);
+    assert_eq!(g.manual(&mut b, 8100).unwrap().at_ms, 1);
+    assert_eq!(g.rows.len(), 1);
+    g.update(ok(), &mut b, 10_000);
+    assert_eq!(g.rows[0].outcome, Outcome::Recovered);
+    g.manual(&mut b, 11000);
+    assert_eq!(
+        b.handle(&request(), None, Instant::now()).unwrap()["reason"],
+        "overload"
+    );
+    g.release(&mut b, 12000);
+    assert_eq!(g.rows[0].outcome, Outcome::Released);
+    assert_ne!(
+        b.handle(&request(), None, Instant::now()).unwrap()["reason"],
+        "overload"
+    );
+}

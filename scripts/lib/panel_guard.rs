@@ -38,11 +38,18 @@ pub fn check(dir: &Path) {
     assert_eq!(current["active"], "manual");
     let second = &current["incidents"][0]["at_ms"];
     assert_ne!(second, at);
+    checkpoint(dir, "repeat-relief");
+    let repeat = request(810, json!({"kind":"status"}));
+    let repeated = &repeat["data"]["agents"]["guard"];
+    assert_eq!(repeated["active"], "manual");
+    assert_eq!(repeated["incidents"][0]["at_ms"], *second);
+    assert_eq!(repeated["incidents"].as_array().unwrap().len(), 2);
     assert!(release(807, at)["error"].is_string());
-    assert_eq!(
-        release(808, second)["data"]["agents"]["guard"]["incidents"][0]["outcome"],
-        "released"
-    );
+    let cancelled = release(808, second);
+    let guard = &cancelled["data"]["agents"]["guard"];
+    assert!(guard["active"].is_null() && guard["stage"].is_null());
+    assert_eq!(guard["incidents"][0]["outcome"], "released");
+    assert!(guard["incidents"][0]["end_ms"].is_u64());
     assert_eq!(
         save(809, "auto", true)["data"]["agents"]["guard"]["settings"]["mode"],
         "auto"

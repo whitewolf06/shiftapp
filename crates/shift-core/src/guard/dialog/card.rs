@@ -80,6 +80,8 @@ pub(super) fn describe(row: &Incident, light: bool) -> Card {
         },
         secondary: if ask {
             "Не сейчас"
+        } else if row.cause == super::Cause::Manual {
+            "Отменить сброс"
         } else {
             "Снять лимит"
         },

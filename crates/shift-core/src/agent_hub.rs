@@ -45,10 +45,10 @@ impl Dashboard {
     pub fn key_registered(&self, registered: bool) {
         self.lock().guard.key_registered = registered;
     }
-    pub fn reset_load(&self) {
+    pub fn reset_load(&self) -> Option<guard::Incident> {
         let mut live = self.lock();
         let Live { guard, budget, .. } = &mut *live;
-        guard.manual(budget, guard::now_ms());
+        guard.manual(budget, guard::now_ms())
     }
     pub fn answer(&self, id: u64, yes: bool) -> bool {
         let mut live = self.lock();

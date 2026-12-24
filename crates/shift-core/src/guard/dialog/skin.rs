@@ -62,7 +62,15 @@ pub(super) fn create(
         }
         let scale = |n| px(p.dpi, n);
         for (id, label, [x, y, w, hgt]) in [
-            (CLOSE, "Закрыть", relief::CLOSE),
+            (
+                CLOSE,
+                if row.cause == super::Cause::Manual {
+                    "Отменить сброс"
+                } else {
+                    "Закрыть"
+                },
+                relief::CLOSE,
+            ),
             (
                 if row.stage == super::Stage::Pending {
                     super::DECLINE
