@@ -2,6 +2,7 @@
 import type { Guard, Reading } from './guard'
 import { Activity, ChevronDown, ShieldAlert, ShieldCheck } from '@lucide/vue'
 import { computed } from 'vue'
+import { localDateTime as date } from './agents'
 import { causes, outcomes, stages } from './guard'
 import GuardTrace from './GuardTrace.vue'
 import { busy, navigate, run } from './model'
@@ -11,7 +12,6 @@ const sample = computed(() => props.guard.sample)
 const manual = computed(() => props.guard.active === 'manual' && props.guard.incidents[0]?.cause === 'manual' && props.guard.incidents[0]?.outcome === 'active' ? props.guard.incidents[0] : null)
 const disk = computed(() => sample.value.disk)
 const fmt = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2 })
-const date = new Intl.DateTimeFormat('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' })
 function number(n: number | null | undefined, unit = '') {
   return n == null ? '—' : fmt.format(n) + unit
 }

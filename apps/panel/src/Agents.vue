@@ -3,7 +3,7 @@ import type { AgentSettings } from './agents'
 import { Check, ChevronDown, Copy, ListChecks, Plug, Timer } from '@lucide/vue'
 import { WlButton, WlSegmented, WlSwitch } from 'legato-ui'
 import { computed, ref, watch } from 'vue'
-import { connection, operations, reasons } from './agents'
+import { connection, localDateTime, operations, reasons } from './agents'
 import { busy, current, game, run } from './model'
 import Overload from './Overload.vue'
 
@@ -97,7 +97,12 @@ async function copy() {
       </p>
       <article v-for="(row, i) in rows" :key="i" class="job">
         <div>
-          <b>{{ row.project }}</b>
+          <div class="job-title">
+            <b>{{ row.project }}</b>
+            <time v-if="row.requested_at_ms" class="muted" :datetime="new Date(row.requested_at_ms).toISOString()" title="Время заявки по местному времени">
+              {{ localDateTime.format(row.requested_at_ms) }}
+            </time>
+          </div>
           <p>{{ row.agent }} · {{ operations[row.operation] }} · {{ row.job }}</p>
         </div>
         <div>
@@ -155,6 +160,8 @@ pre { user-select:text; white-space:pre-wrap; overflow-wrap:anywhere; background
 .idle { margin:18px 0 5px }
 .job { display:grid; align-items:center; grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) minmax(90px,auto); gap:14px; margin-top:14px; padding-top:14px; border-top:1px solid var(--line); overflow-wrap:anywhere }
 .job b { font-weight:600 }
+.job-title { display:flex; align-items:baseline; flex-wrap:wrap; gap:2px 10px }
+.job time { font-size:12px; font-variant-numeric:tabular-nums; white-space:nowrap }
 .job p { margin-top:3px }
 .end { text-align:right }
 .allow { color:var(--game) }

@@ -2,7 +2,7 @@ use super::{Command, Job, Operation, Packet, label};
 use super::{channel, managed::Group};
 use serde::Serialize;
 use serde_json::{Value, json};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 const MAX_ACTIVE: usize = 32;
 const MAX_WAITING: usize = 32;
@@ -31,6 +31,7 @@ struct Entry {
     task: Job,
     workers: u32,
     reason: &'static str,
+    requested_at_ms: u64,
     until: Instant,
 }
 
@@ -102,6 +103,7 @@ impl Budget {
             .map(|e| {
                 let mut row = e.response(now);
                 row["project"] = json!(e.task.project);
+                row["requested_at_ms"] = json!(e.requested_at_ms);
                 row["agent"] = json!(e.agent);
                 row["operation"] = json!(e.task.operation);
                 row["ram_mib"] = json!(e.task.ram_mib);
@@ -255,6 +257,10 @@ impl Budget {
             task: task.clone(),
             workers,
             reason,
+            requested_at_ms: SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_millis() as u64,
             until: now + if workers > 0 { LEASE } else { WAITING },
         };
         let result = row.response(now);

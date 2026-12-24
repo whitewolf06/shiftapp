@@ -25,6 +25,25 @@ fn load() -> Option<Load> {
 }
 
 #[test]
+fn rows_keep_the_request_time_independent_of_lease_and_refresh() {
+    let mut b = Budget::default();
+    let now = Instant::now();
+    let task = request("a");
+    b.handle(&task, load(), now).unwrap();
+    let first = b.rows(now);
+    assert!(first[0]["requested_at_ms"].as_u64().unwrap() > 0);
+    let later = now + Duration::from_secs(61);
+    b.handle(&task, load(), later).unwrap();
+    b.game = true;
+    b.handle(&request("b"), load(), later).unwrap();
+    let rows = b.rows(later);
+    assert_eq!(rows[0]["requested_at_ms"], first[0]["requested_at_ms"]);
+    assert_ne!(rows[0]["lease_seconds"], first[0]["lease_seconds"]);
+    assert_eq!(rows[1]["decision"], "defer");
+    assert!(rows[1]["requested_at_ms"].as_u64().unwrap() > 0);
+}
+
+#[test]
 fn ticket_is_single_use_hidden_and_rechecks_mode_and_pressure() {
     let mut b = Budget::default();
     let now = Instant::now();

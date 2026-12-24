@@ -18,12 +18,13 @@ export async function checkAgents(page, capture) {
   await expect(page.getByText(/Добавляем замеры CPU/)).toBeVisible()
   await page.evaluate(() => {
     window.fixture.state.agents.rows = [
-      { agent: 'Codex', project: 'storefront', job: 'unit', operation: 'test', reason: 'cpu', decision: 'limit', workers: 2, ram_mib: 1536, lease_seconds: 970 },
-      { agent: 'Claude', project: 'catalog', job: 'api', operation: 'docker_start', reason: 'ram', decision: 'defer', workers: 0, ram_mib: 3072, lease_seconds: 0 },
+      { agent: 'Codex', project: 'storefront', job: 'unit', operation: 'test', reason: 'cpu', decision: 'limit', workers: 2, ram_mib: 1536, lease_seconds: 970, requested_at_ms: new Date(2026, 11, 24, 23, 59, 58).getTime() },
+      { agent: 'Claude', project: 'catalog', job: 'api', operation: 'docker_start', reason: 'ram', decision: 'defer', workers: 0, ram_mib: 3072, lease_seconds: 0, requested_at_ms: new Date(2026, 11, 25, 0, 2, 3).getTime() },
     ]
   })
   await expect(page.getByText('Отложено', { exact: true })).toBeVisible()
   await expect(page.getByText('Лимит', { exact: true })).toBeVisible()
+  await expect(page.locator('.job time')).toHaveText([/24\.12.*23:59:58/, /25\.12.*00:02:03/])
   await capture('agents')
   await page.evaluate(() => {
     const state = window.fixture.state.agents

@@ -29,6 +29,9 @@ describe('agent integration', () => {
     const job = { agent: 'MCP', project: 'demo', job: 'unit', operation: 'test', reason: 'cpu', decision: 'defer', workers: 0, ram_mib: 256, lease_seconds: 0 }
     const state = { enabled: true, log: 'off', log_error: false, executable, rows: [job] }
     expect(validAgents(state)).toBe(true)
+    expect(validAgents({ ...state, rows: [{ ...job, requested_at_ms: Date.now() }] })).toBe(true)
+    for (const requested_at_ms of [-1, 1.5, '12:30', Number.MAX_SAFE_INTEGER, null])
+      expect(validAgents({ ...state, rows: [{ ...job, requested_at_ms }] })).toBe(false)
     for (const delta of [{ workers: -1 }, { operation: 'toString' }, { decision: 'run' }, { reason: {} }, { managed: 'yes' }, { limited: 2 }])
       expect(validAgents({ ...state, rows: [{ ...job, ...delta }] })).toBe(false)
     expect(validAgents({ ...state, rows: Array.from({ length: 65 }, () => job) })).toBe(false)

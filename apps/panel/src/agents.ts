@@ -1,5 +1,7 @@
 import type { Guard } from './guard'
-import { validGuard } from './guard'
+import { timestamp, validGuard } from './guard'
+
+export const localDateTime = new Intl.DateTimeFormat('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' })
 
 export const operations = {
   check: 'Быстрая проверка',
@@ -25,6 +27,7 @@ export interface AgentSettings {
 }
 
 export interface AgentJob {
+  requested_at_ms?: number
   managed?: boolean
   limited?: boolean
   job: string
@@ -54,6 +57,7 @@ export function validAgents(x: unknown): x is AgentState {
     && Array.isArray(s.rows) && s.rows.length <= 64 && s.rows.every(row =>
       !!row && typeof row === 'object' && [row.job, row.project, row.agent].every(v => typeof v === 'string' && v.length > 0 && v.length <= 64)
       && [row.managed, row.limited].every(v => v === undefined || typeof v === 'boolean')
+      && (row.requested_at_ms === undefined || timestamp(row.requested_at_ms))
       && typeof row.operation === 'string' && Object.hasOwn(operations, row.operation)
       && typeof row.reason === 'string' && Object.hasOwn(reasons, row.reason)
       && ['allow', 'limit', 'defer'].includes(row.decision)

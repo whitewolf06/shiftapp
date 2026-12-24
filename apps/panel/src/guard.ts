@@ -43,7 +43,7 @@ export interface Guard {
 
 const size = (n: unknown) => typeof n === 'number' && Number.isFinite(n) && n >= 0
 const count = (n: unknown) => size(n) && Number.isSafeInteger(n)
-const timestamp = (n: number) => count(n) && n <= 8.64e15
+export const timestamp = (n: number) => count(n) && n <= 8.64e15
 const percent = (n: number) => count(n) && n <= 100
 const cause = (s: unknown) => typeof s === 'string' && Object.hasOwn(causes, s)
 
