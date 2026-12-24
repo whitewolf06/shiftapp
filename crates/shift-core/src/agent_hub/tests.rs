@@ -30,6 +30,48 @@ fn sample() -> Packet {
 }
 
 #[test]
+fn timer_shared_between_mcp_and_tray_survives_disconnect() {
+    let mut hub = Hub::default();
+    let dir = dir();
+    let change = |change| Packet {
+        command: Command::Awake { change },
+        ..sample()
+    };
+    let start = change(AwakeAction::Start { minutes: 180 });
+    assert!(channel::call(&dir, &start).is_err());
+    hub.configure(
+        &dir,
+        Settings {
+            enabled: true,
+            log: Level::Off,
+        },
+    )
+    .unwrap();
+    let reply = channel::call(&dir, &start).unwrap();
+    assert_eq!(reply["awake"]["active"], true);
+    hub.restrict(true);
+    let more = hub
+        .view
+        .change_awake(&AwakeAction::Extend { minutes: 60 })
+        .unwrap();
+    assert!(more.remaining_seconds.unwrap().abs_diff(14400) < 3);
+    let status = Packet {
+        command: Command::Status,
+        ..sample()
+    };
+    assert_eq!(
+        channel::call(&dir, &status).unwrap()["awake"]["active"],
+        true
+    );
+    hub.configure(&dir, Settings::default()).unwrap();
+    assert!(hub.view.awake().active);
+    hub.view.change_awake(&AwakeAction::Stop {}).unwrap();
+    assert!(!hub.view.awake().active);
+    drop(hub);
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
 fn agent_only_game_session_survives_panel_closure_and_preferences_survive_restart() {
     let dir = dir();
     let cfg = Config {

@@ -93,6 +93,9 @@ impl Session {
                 return Ok(json!({"content":[{"type":"text","text":skill::TEXT}]}));
             }
             "get_status" if empty => Command::Status,
+            "keep_awake" => Command::Awake {
+                change: serde_json::from_value(args).map_err(|_| INVALID)?,
+            },
             "request_resources" => Command::Request {
                 task: serde_json::from_value(args).map_err(|_| INVALID)?,
             },
@@ -116,7 +119,7 @@ impl Session {
     }
 }
 
-fn tools() -> [Value; 4] {
+fn tools() -> [Value; 5] {
     let tool = |name: &str, description: &str, properties: Value, required: &[&str]| {
         json!({
         "name":name,"description":description,"inputSchema":{
@@ -132,9 +135,19 @@ fn tools() -> [Value; 4] {
         ),
         tool(
             "get_status",
-            "Mode, CPU, RAM, drive C and recent overload incidents in guard. Use once to explain an incident. Do not poll or call before a request.",
+            "Read shared keep-awake timer in awake, mode, CPU, RAM, drive C and recent incidents in guard. Do not poll or call before a resource request.",
             json!({}),
             &[],
+        ),
+        tool(
+            "keep_awake",
+            "Only on explicit user request. Prevent automatic idle sleep, not manual sleep or shutdown. Shared tray timer. start replaces with minutes, extend adds minutes to an active deadline (max 7 days total remaining), until replaces with next local HH:MM. indefinite and stop take no other fields. Check via get_status, never retry an extension blindly.",
+            json!({
+                "action":{"type":"string","enum":["start","extend","until","indefinite","stop"]},
+                "minutes":{"type":"integer","minimum":1,"maximum":10080},
+                "time":{"type":"string","pattern":"^([01][0-9]|2[0-3]):[0-5][0-9]$"}
+            }),
+            &["action"],
         ),
         tool(
             "request_resources",
@@ -191,8 +204,23 @@ mod tests {
                 .as_array()
                 .unwrap()
                 .len(),
-            4
+            5
         );
+        for args in [
+            json!({"action":"stop","minutes":1}),
+            json!({"action":"until"}),
+            json!({"action":"start","minutes":-1}),
+            json!({"action":"auto"}),
+        ] {
+            assert_eq!(
+                call(
+                    &mut s,
+                    "tools/call",
+                    json!({"name":"keep_awake","arguments":args})
+                )["error"]["code"],
+                -32602
+            );
+        }
         assert_eq!(
             call(&mut s, "resources/read", json!({"uri":skill::URI}))["result"]["contents"][0]["text"],
             skill::TEXT

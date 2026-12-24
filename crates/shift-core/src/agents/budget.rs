@@ -125,6 +125,7 @@ impl Budget {
         self.entries.retain(|e| e.until > now);
         let mut answer = match &packet.command {
             Command::Status => json!({"load":load}),
+            Command::Awake { .. } => return Err("unsupported"),
             Command::Bind { ticket } => self.bind(ticket)?,
             Command::Release { job } => {
                 if !label(job) {

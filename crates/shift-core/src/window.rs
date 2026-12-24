@@ -18,6 +18,7 @@ pub const PRESSURE: u32 = WM_APP + 8;
 pub const PROBE: u32 = WM_APP + 9;
 pub const SHOW_DIAGNOSTICS: u32 = WM_APP + 10;
 pub const GUARD_SAVE: u32 = WM_APP + 11;
+pub const SUSPEND: u32 = WM_APP + 12;
 static TASKBAR: AtomicU32 = AtomicU32::new(0);
 
 unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
@@ -33,6 +34,10 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LR
         if msg == WM_CLOSE || (msg == WM_ENDSESSION && w.0 != 0) {
             let _ = PostMessageW(Some(hwnd), CLOSE, WPARAM(0), LPARAM(0));
             return LRESULT(0);
+        }
+        if msg == WM_POWERBROADCAST && w.0 == PBT_APMSUSPEND as usize {
+            let _ = PostMessageW(Some(hwnd), SUSPEND, WPARAM(0), LPARAM(0));
+            return LRESULT(1);
         }
         if msg != 0 && msg == TASKBAR.load(Ordering::Relaxed) {
             let _ = PostMessageW(Some(hwnd), EXPLORER, WPARAM(0), LPARAM(0));

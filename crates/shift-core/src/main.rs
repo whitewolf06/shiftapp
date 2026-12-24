@@ -1,6 +1,7 @@
 #![windows_subsystem = "windows"]
 mod agent_hub;
 mod approval;
+mod awake;
 mod commands;
 mod config;
 mod diagnostics;
@@ -233,6 +234,13 @@ impl App {
                 self.refresh()?;
             }
             window::PROBE => self.state.agents.acknowledge(),
+            window::SUSPEND => {
+                // Windows revokes outstanding requests on explicit sleep.
+                let _ = self
+                    .state
+                    .agents
+                    .change_awake(&shift_core::agents::AwakeAction::Stop {});
+            }
             window::SHOW_DIAGNOSTICS if !self.exiting => self.command(menu::DIAGNOSTICS)?,
             WM_HOTKEY
                 if msg.wParam.0 == tray::RELIEF as usize

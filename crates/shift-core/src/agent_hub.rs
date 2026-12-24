@@ -5,7 +5,9 @@ mod tests;
 use crate::guard::{self, Events, Guard, Sample};
 use crate::popup::Meters;
 use serde_json::{Value, json};
-use shift_core::agents::{Budget, Command, Load, Packet, Settings, channel::Server};
+use shift_core::agents::{
+    AwakeAction, Budget, Command, Load, Packet, Settings, channel::Server, label,
+};
 use std::{
     path::{Path, PathBuf},
     sync::{Arc, Mutex, MutexGuard},
@@ -15,6 +17,7 @@ use std::{
 
 #[derive(Default)]
 struct Live {
+    awake: crate::awake::Timer,
     settings: Settings,
     budget: Budget,
     guard: Guard,
@@ -26,6 +29,12 @@ struct Live {
 pub struct Dashboard(Arc<Mutex<Live>>);
 
 impl Dashboard {
+    pub fn awake(&self) -> crate::awake::Status {
+        self.lock().awake.status()
+    }
+    pub fn change_awake(&self, action: &AwakeAction) -> Result<crate::awake::Status, &'static str> {
+        self.lock().awake.change(action)
+    }
     pub fn probe(&self) -> (Option<u64>, bool) {
         let mut live = self.lock();
         let lag = match live.probe {
@@ -92,6 +101,7 @@ impl Dashboard {
 
     pub fn guard_update(&self, sample: Sample, now: u64) -> bool {
         let mut live = self.lock();
+        live.awake.tick();
         let Live { guard, budget, .. } = &mut *live;
         guard.update(sample, budget, now)
     }
@@ -192,6 +202,19 @@ impl Worker {
     }
 
     fn process(&mut self, p: Packet) -> Value {
+        if let Command::Awake { change } = &p.command {
+            let mut live = self.dashboard.lock();
+            if !live.settings.enabled {
+                return json!({"error":"disabled"});
+            }
+            if !label(&p.owner) || !label(&p.agent) {
+                return json!({"error":"invalid_label"});
+            }
+            return match live.awake.change(change) {
+                Ok(status) => json!({"awake": status}),
+                Err(error) => json!({"error":error}),
+            };
+        }
         let load = if matches!(p.command, Command::Release { .. } | Command::Bind { .. }) {
             None
         } else {
@@ -216,6 +239,9 @@ impl Worker {
                         );
                     }
                     reply["guard"] = live.guard.snapshot(2);
+                    if matches!(p.command, Command::Status) {
+                        reply["awake"] = json!(live.awake.status());
+                    }
                     (live.settings.log, reply)
                 }
                 Err(e) => return json!({"error":e}),

@@ -44,9 +44,20 @@ impl Job {
 }
 
 #[derive(Debug, Deserialize, Serialize)]
+#[serde(tag = "action", rename_all = "snake_case", deny_unknown_fields)]
+pub enum AwakeAction {
+    Start { minutes: u32 },
+    Extend { minutes: u32 },
+    Until { time: String },
+    Indefinite {},
+    Stop {},
+}
+
+#[derive(Debug, Deserialize, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Command {
     Status,
+    Awake { change: AwakeAction },
     Request { task: Job },
     Bind { ticket: String },
     Release { job: String },
