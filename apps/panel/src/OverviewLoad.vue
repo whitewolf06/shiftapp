@@ -41,7 +41,7 @@ const elapsed = computed(() => {
     </div>
     <div class="row drive" data-testid="drive-details">
       <button v-if="live?.fps != null" class="link" @click="navigate('diagnostics')">
-        {{ live.foreground_exe }} · {{ Math.round(live.fps) }} FPS
+        {{ live.foreground_exe }} · {{ Math.round(live.fps) }} {{ live.frame_state === 'displayed' ? 'FPS на экране' : 'Present/с' }}
       </button>
       <b class="row"><HardDrive :size="16" />Диск C:</b>
       <template v-if="disk">

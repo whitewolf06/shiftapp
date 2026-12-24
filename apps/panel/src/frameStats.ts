@@ -4,7 +4,7 @@ import { load, timestamp } from './history'
 
 export function peak(r: Row) {
   const n = Number(r.frame_peak_ms)
-  return r.frame_state === 'live' && Number.isFinite(n) && n > 0 ? n : null
+  return (r.frame_state === 'displayed' || r.frame_state === 'live') && Number.isFinite(n) && n > 0 ? n : null
 }
 
 const decoded = new WeakMap<Row, number[]>()
@@ -21,12 +21,14 @@ function intervals(r: Row) {
 }
 
 function same(a: Row, b: Row) {
-  return !!a.foreground_pid && !!a.foreground_creation
+  return (a.frame_state === 'live') === (b.frame_state === 'live')
+    && !!a.foreground_pid && !!a.foreground_creation
     && a.foreground_pid === b.foreground_pid && a.foreground_creation === b.foreground_creation
 }
 
 export function stats(samples: Row[]) {
-  const us = samples.flatMap(intervals).sort((a, b) => b - a)
+  const source = samples.find(r => peak(r) !== null)?.frame_state
+  const us = samples.filter(r => r.frame_state === source).flatMap(intervals).sort((a, b) => b - a)
   const meanFps = (values: number[]) => values.length * 1e6 / values.reduce((sum, v) => sum + v, 0)
   return {
     fps: us.length ? meanFps(us) : null,
@@ -38,6 +40,8 @@ export function stats(samples: Row[]) {
 
 export function rolling(rows: Row[], i: number) {
   const sample = rows[i]!
+  if (!peak(sample))
+    return stats([])
   let start = i
   while (start > 0 && i - start < 9) {
     const prev = rows[start - 1]!
@@ -56,6 +60,8 @@ export function contrast(rows: Row[], cursor: number) {
   if (!edge)
     return
   const origin = rows[edge]!
+  if (!peak(origin))
+    return
   const before: Row[] = []
   const after: Row[] = []
   for (let n = 1; n <= 15; n++) {
@@ -71,7 +77,7 @@ export function contrast(rows: Row[], cursor: number) {
   }
   if (before.length < 3)
     return
-  return { n: before.length, app: origin.foreground_exe, toGame: origin.game === '1', before: stats(before), after: stats(after) }
+  return { source: origin.frame_state, n: before.length, app: origin.foreground_exe, toGame: origin.game === '1', before: stats(before), after: stats(after) }
 }
 
 export function coincident(rows: Row[], i: number) {

@@ -26,7 +26,7 @@ async function allow() {
     <div>
       <b>Для FPS нужно разрешение Windows</b>
       <p class="muted">
-        Подтверди запуск shift-fps.exe на время этой записи. Остальные показатели уже записываются.
+        Подтверди запуск shift-fps.exe. Он включит PresentMon до конца записи. Остальные показатели уже записываются.
       </p>
       <p v-if="error" role="alert">
         {{ error }}

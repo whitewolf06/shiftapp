@@ -33,12 +33,12 @@ function choose(e: Event) {
 }
 const note = computed(() => {
   switch (row.value.frame_state) {
-    case 'missing': return 'Нет сборщика shift-fps.exe. Проверь комплект сборки.'
+    case 'missing': return 'Не найден shift-fps.exe или PresentMon. Распакуй сборку целиком.'
     case 'failed': return 'Сборщик кадров остановился. Начни новую запись.'
     case 'denied': return 'В этом замере не было разрешения на сбор FPS.'
     case 'lost': return 'Часть событий потеряна. Кадры этого замера пропущены.'
     case 'starting': return 'Подключаем сборщик кадров…'
-    case 'waiting': return 'Ждём кадры DirectX от активного окна. Некоторые игры не передают их через DXGI.'
+    case 'waiting': return 'Ждём данные о кадрах активного окна. Оставь игру на переднем плане.'
     default: return 'В этом замере нет данных о кадрах.'
   }
 })
@@ -50,7 +50,7 @@ const fmt = (n: number | null) => n === null ? '—' : amount(Math.round(n * 10)
     <div class="row heading">
       <b>{{ row.foreground_exe || 'Активное окно' }}</b>
       <template v-if="point.count">
-        <strong>{{ fmt(point.fps) }} FPS</strong>
+        <strong>{{ fmt(point.fps) }} {{ row.frame_state === 'displayed' ? 'FPS на экране' : 'Present/с' }}</strong>
         <span title="Средняя частота для 1% самых медленных кадров за последние 10 замеров. Нужно от 100 кадров.">1% Low <b>{{ fmt(recent.low) }}</b></span>
         <span>Пик <b>{{ fmt(peak(row)) }} мс</b></span>
       </template>
@@ -73,7 +73,13 @@ const fmt = (n: number | null) => n === null ? '—' : amount(Math.round(n * 10)
         <div :style="{ left: `${scale.x(timestamp(row)) }%` }" />
       </div>
       <p class="muted">
-        Каждый столбик — самый долгий кадр DXGI за замер. Оранжевые — от 50 мс. Для 1% Low нужно от 100 кадров за последние 10 замеров.
+        <template v-if="row.frame_state === 'live'">
+          Старая запись DXGI. Известна только частота подачи кадров. Сколько из них появилось на экране, определить нельзя.
+        </template>
+        <template v-else>
+          PresentMon · Самый долгий показ кадра за замер. Оранжевые столбики — от 50 мс.
+        </template>
+        Для 1% Low нужно от 100 кадров за последние 10 замеров.
       </p>
     </template>
     <div v-if="around" class="context">
@@ -91,7 +97,7 @@ const fmt = (n: number | null) => n === null ? '—' : amount(Math.round(n * 10)
     </div>
     <p v-if="change" class="compare">
       {{ change.app }} · {{ change.toGame ? 'Работа → Игра' : 'Игра → Работа' }} · по {{ change.n }} замеров ·
-      FPS {{ fmt(change.before.fps) }} → {{ fmt(change.after.fps) }} ·
+      {{ change.source === 'displayed' ? 'FPS на экране' : 'Present/с' }} {{ fmt(change.before.fps) }} → {{ fmt(change.after.fps) }} ·
       1% Low {{ fmt(change.before.low) }} → {{ fmt(change.after.low) }} ·
       кадров от 50 мс {{ change.before.slow }} → {{ change.after.slow }}
     </p>

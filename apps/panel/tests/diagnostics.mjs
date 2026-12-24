@@ -66,6 +66,7 @@ export async function checkDiagnostics(page, button, capture) {
   await expect(slider).toHaveValue('66000')
   const pacing = past.getByRole('region', { name: 'Время кадра' })
   await expect(pacing).toContainText('Пик 120 мс')
+  await expect(pacing).toContainText('FPS на экране')
   await expect(pacing).toContainText('whiteui')
   await expect(pacing).toContainText('storefront · worker-1')
   await expect(pacing).toContainText('1% Low')

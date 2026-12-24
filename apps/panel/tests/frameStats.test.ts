@@ -13,6 +13,15 @@ function sample(i: number, game = '0'): Row {
 }
 
 describe('frame pacing', () => {
+  it('keeps old DXGI submissions apart from displayed frames and missing samples', () => {
+    const shown = { ...sample(2), frame_state: 'displayed', frame_us: '16000|16000|120000', frame_peak_ms: '120' }
+    expect(rolling([sample(1), shown], 1)).toEqual(stats([shown]))
+    expect(stats([shown]).slow).toBe(1)
+    expect(rolling([shown, { ...shown, frame_state: 'lost' }], 1).fps).toBeNull()
+    const mixed = Array.from({ length: 7 }, (_, i) => ({ ...sample(i, i < 3 ? '1' : '0'), frame_state: i < 3 ? 'live' : 'displayed' }))
+    expect(contrast(mixed, 4)).toBeUndefined()
+  })
+
   it('weights intervals and averages the slowest 1% instead of the per-row lows', () => {
     const a = sample(1)
     const b = { ...sample(2), frame_us: '50000|150000' }
