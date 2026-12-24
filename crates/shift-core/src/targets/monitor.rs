@@ -40,6 +40,37 @@ pub struct Changes {
     pub ended: Vec<Key>,
 }
 
+pub(crate) type Notify = std::sync::Arc<dyn Fn() + Send + Sync>;
+
+struct Publisher {
+    tx: Option<mpsc::SyncSender<Result<Changes, String>>>,
+    notify: Option<Notify>,
+}
+
+impl Publisher {
+    fn signal(&self) {
+        if let Some(notify) = &self.notify {
+            notify()
+        }
+    }
+
+    fn publish(&self, batch: Result<Changes, String>) -> bool {
+        if self.tx.as_ref().unwrap().send(batch).is_err() {
+            return false;
+        }
+        self.signal();
+        true
+    }
+}
+
+impl Drop for Publisher {
+    fn drop(&mut self) {
+        // Signal after disconnect, including an unexpected scanner exit.
+        self.tx.take();
+        self.signal()
+    }
+}
+
 pub struct Monitor {
     changes: Receiver<Result<Changes, String>>,
     _stop: Sender<()>,
@@ -47,8 +78,12 @@ pub struct Monitor {
 }
 
 impl Monitor {
-    pub fn start(scope: Scope, selected: Vec<Key>) -> Result<Self, String> {
-        let (out, changes) = mpsc::sync_channel(1);
+    pub fn start(scope: Scope, selected: Vec<Key>, notify: Option<Notify>) -> Result<Self, String> {
+        let (tx, changes) = mpsc::sync_channel(1);
+        let out = Publisher {
+            tx: Some(tx),
+            notify,
+        };
         let (stop, cancel) = mpsc::channel::<()>();
         let owner = identity::current()?;
         thread::Builder::new()
@@ -84,7 +119,7 @@ impl Monitor {
                         update.is_some() || failed || !scan.retries.is_empty(),
                     );
                     if let Some(batch) = update
-                        && out.send(batch).is_err()
+                        && !out.publish(batch)
                     {
                         break;
                     }
@@ -174,6 +209,23 @@ impl Scan {
         });
         Some(changes)
     }
+}
+
+#[test]
+fn wake_follows_delivery_and_disconnect() {
+    let (tx, rx) = mpsc::sync_channel(1);
+    let (wake, events) = mpsc::channel();
+    let publisher = Publisher {
+        tx: Some(tx),
+        notify: Some(std::sync::Arc::new(move || wake.send(()).unwrap())),
+    };
+    assert!(events.try_recv().is_err());
+    assert!(publisher.publish(Ok(Changes::default())));
+    events.try_recv().unwrap();
+    assert!(rx.try_recv().unwrap().is_ok());
+    drop(publisher);
+    events.try_recv().unwrap();
+    assert!(matches!(rx.try_recv(), Err(TryRecvError::Disconnected)));
 }
 
 // Stay responsive to a burst of builds, then reduce idle system snapshots.

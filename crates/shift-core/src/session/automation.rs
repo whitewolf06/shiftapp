@@ -132,7 +132,7 @@ impl Session {
         }
     }
     fn standard_delay(&self) -> Option<Duration> {
-        if self.monitor.is_some() {
+        if self.monitor.is_some() && self.on_builds.is_none() {
             return Some(Duration::from_millis(160));
         }
         (self.auto.status.rules.enabled && !self.recovering).then(|| {

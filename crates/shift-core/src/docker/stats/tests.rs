@@ -1,6 +1,6 @@
 use super::*;
 
-fn row() -> Container {
+pub(super) fn row() -> Container {
     Container {
         id: "a".repeat(64),
         name: "worker".into(),

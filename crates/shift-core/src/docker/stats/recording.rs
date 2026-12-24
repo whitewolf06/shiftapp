@@ -17,10 +17,10 @@ pub(crate) fn once<T>(rules: &Rules, measure: impl FnOnce() -> T) -> (T, String)
     let Ok(_guard) = POLL.try_lock() else {
         return (measure(), "unavailable".into());
     };
-    let ready = poll(&mut previous, None).is_ok();
+    let ready = poll(&mut previous, None, None).is_ok();
     let result = measure();
     let data = if ready {
-        poll(&mut previous, Some(rules))
+        poll(&mut previous, Some(rules), None)
             .ok()
             .and_then(|(_, data)| data)
     } else {
@@ -42,6 +42,7 @@ pub(crate) struct Feed {
     rules: Arc<Mutex<Scope>>,
     // Dropping the last sender wakes the sampler, including during backoff.
     _stop: mpsc::Sender<()>,
+    _slot: Arc<super::shared::Slot>,
 }
 
 impl Feed {
@@ -50,6 +51,8 @@ impl Feed {
         let (stop, done) = mpsc::channel();
         let rules = Arc::new(Mutex::new(initial));
         let current = rules.clone();
+        let slot = super::shared::Slot::register();
+        let offer = Arc::downgrade(&slot);
         // A quick stop/start can leave one exchange draining. Never overlap it
         // or attach its response to the new recording.
         let _ = thread::Builder::new()
@@ -66,8 +69,8 @@ impl Feed {
                         previous.clear();
                         last = scope.clone()
                     }
-                    let (data, outside) =
-                        poll(&mut previous, scope.as_deref()).unwrap_or_else(|_| {
+                    let (data, outside) = poll(&mut previous, scope.as_deref(), Some(&offer))
+                        .unwrap_or_else(|_| {
                             previous.clear();
                             (
                                 "unavailable".into(),
@@ -98,6 +101,7 @@ impl Feed {
             samples,
             rules,
             _stop: stop,
+            _slot: slot,
         }
     }
 
@@ -123,8 +127,10 @@ impl Feed {
 fn poll(
     previous: &mut HashMap<String, Baseline>,
     rules: Option<&Rules>,
+    offer: Option<&std::sync::Weak<super::shared::Slot>>,
 ) -> Result<(String, Option<String>), String> {
-    let deadline = Instant::now() + Duration::from_secs(3);
+    let began = Instant::now();
+    let deadline = began + Duration::from_secs(3);
     let list = api::summaries(Some(deadline))?;
     let ids = list
         .iter()
@@ -133,6 +139,9 @@ fn poll(
         .map(|s| s.id.as_str())
         .collect::<Vec<_>>();
     let samples = read(&ids, deadline)?;
+    if let Some(slot) = offer.and_then(|w| w.upgrade()) {
+        slot.publish(began, &list, &samples)
+    }
     let mut hot = Hot::default();
     let data = collect(
         &list,

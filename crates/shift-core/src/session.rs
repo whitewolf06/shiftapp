@@ -74,6 +74,7 @@ pub struct Session {
     recovering: bool,
     roots: BTreeSet<PathBuf>,
     monitor: Option<Monitor>,
+    pub(crate) on_builds: Option<crate::targets::monitor::Notify>,
 }
 
 impl Session {
@@ -94,6 +95,7 @@ impl Session {
             recovering: true,
             roots: BTreeSet::new(),
             monitor: None,
+            on_builds: None,
         };
         let recovered = join(session.engine.recover(), session.docker.work());
         let recovered = join(recovered, session.apps.work());
@@ -284,6 +286,10 @@ impl Session {
         if let Some(result) = self.apps.poll() {
             return Some(self.snapshot(result, false));
         }
+        self.observe_builds()
+    }
+
+    pub(crate) fn observe_builds(&mut self) -> Option<State> {
         let changes = self.monitor.as_mut()?.next()?;
         let result = changes.and_then(|c| self.engine.follow(&c.started, &c.ended));
         Some(self.snapshot(result, false))

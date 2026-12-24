@@ -1,6 +1,7 @@
 //! On-demand counters. No stream, CLI, timer or writes to container state.
 pub(crate) mod outside;
 pub(crate) mod recording;
+mod shared;
 use super::{Container, api};
 use crate::diagnostics::wsl::WslMeter;
 use serde::{Deserialize, Serialize};
@@ -11,32 +12,32 @@ use std::{
     time::{Duration, Instant},
 };
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 struct Sample {
     id: String,
     cpu_stats: Option<Cpu>,
     memory_stats: Option<Memory>,
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 struct Cpu {
     cpu_usage: Usage,
     system_cpu_usage: u64,
     online_cpus: u32,
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 struct Usage {
     total_usage: u64,
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 struct Memory {
     usage: Option<u64>,
     stats: Option<Cache>,
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 struct Cache {
     total_inactive_file: Option<u64>,
     inactive_file: Option<u64>,
@@ -105,6 +106,7 @@ pub(crate) struct Frame<'a> {
 pub(crate) struct Monitor {
     previous: HashMap<String, Baseline>,
     wsl: WslMeter,
+    shared: shared::Consumer,
 }
 
 fn parse(id: &str, bytes: &[u8]) -> Option<Sample> {
@@ -153,12 +155,8 @@ impl Monitor {
     pub(crate) fn sample<'a>(&mut self, list: &'a [Container]) -> Result<Frame<'a>, String> {
         // Never report the old total if containers appeared, stopped or paused elsewhere.
         let deadline = Instant::now() + Duration::from_secs(3);
-        let ids = list
-            .iter()
-            .filter(|c| c.running)
-            .map(|c| c.id.as_str())
-            .collect::<Vec<_>>();
-        let samples = match api::check_members(list).and_then(|()| read(&ids, deadline)) {
+        let samples = match api::check_members(list).and_then(|()| self.shared.read(list, deadline))
+        {
             Ok(result) => result,
             Err(reason) => {
                 *self = Self::default();

@@ -4,13 +4,17 @@ use crate::{
     window,
 };
 use std::{
-    sync::mpsc::{self, Receiver, Sender},
+    sync::{
+        Arc,
+        mpsc::{self, Receiver, Sender},
+    },
     thread::{self, JoinHandle},
 };
 
 pub enum Command {
     Apply(Action),
     List,
+    BuildsChanged,
 }
 pub enum Reply {
     Updated(State),
@@ -19,7 +23,7 @@ pub enum Reply {
 }
 
 pub struct Worker {
-    tx: Option<Sender<Command>>,
+    tx: Option<Arc<Sender<Command>>>,
     rx: Receiver<Reply>,
     thread: Option<JoinHandle<()>>,
 }
@@ -27,6 +31,14 @@ pub struct Worker {
 impl Worker {
     pub fn start(mut session: Session, address: isize) -> Result<Self, String> {
         let (tx, commands) = mpsc::channel();
+        let tx = Arc::new(tx);
+        // The monitor must not keep the worker alive while Worker::drop joins it.
+        let inbox = Arc::downgrade(&tx);
+        session.on_builds = Some(Arc::new(move || {
+            if let Some(tx) = inbox.upgrade() {
+                let _ = tx.send(Command::BuildsChanged);
+            }
+        }));
         let (results, rx) = mpsc::channel();
         let thread = thread::Builder::new()
             .name("profiles".into())
@@ -53,6 +65,10 @@ impl Worker {
                     };
                     let answer = match command {
                         Command::Apply(action) => Reply::Updated(session.apply(action)),
+                        Command::BuildsChanged => match session.observe_builds() {
+                            Some(state) => Reply::Observed(state),
+                            None => continue,
+                        },
                         Command::List => {
                             // Sampling and filesystem latency must never queue ahead of
                             // a hotkey or restoration on the single profile writer.

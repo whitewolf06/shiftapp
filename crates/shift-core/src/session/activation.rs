@@ -46,7 +46,11 @@ impl Session {
         {
             return join(Err(error), self.work());
         }
-        match Monitor::start(self.watch_scope(), self.engine.identities()) {
+        match Monitor::start(
+            self.watch_scope(),
+            self.engine.identities(),
+            self.on_builds.clone(),
+        ) {
             Ok(monitor) => {
                 self.monitor = Some(monitor);
                 Ok(())
