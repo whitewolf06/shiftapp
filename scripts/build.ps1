@@ -1,9 +1,10 @@
 #requires -Version 7.0
 [CmdletBinding()]
-param([switch]$Offline, [switch]$PackageOnly, [switch]$SideBySide)
+param([switch]$Offline, [switch]$PackageOnly, [switch]$SideBySide, [switch]$Public)
 Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
 $root=Split-Path -Parent $PSScriptRoot
+$oldFlags=$env:CARGO_ENCODED_RUSTFLAGS
 Push-Location -LiteralPath $root
 try {
     . "$PSScriptRoot/lib/PresentMon.ps1"
@@ -17,8 +18,13 @@ try {
             throw "Version mismatch in $manifest"
         }
     }
+    if ($Public -and !$PackageOnly) {
+        if ($env:RUSTFLAGS -or $oldFlags) { throw 'Public builds require a clean RUSTFLAGS environment.' }
+        # Rust panic locations can otherwise embed the local Cargo cache path.
+        $env:CARGO_ENCODED_RUSTFLAGS="--remap-path-prefix=$env:USERPROFILE=build`u{1f}--remap-path-prefix=$root=shiftapp"
+    }
     if (!$PackageOnly) {
-        $options = if ($Offline) { @('--offline') } else { @() }
+        $options = @(if ($Offline) { '--offline' })
         & pnpm --dir apps/panel install --frozen-lockfile @options
         if ($LASTEXITCODE) { throw 'Could not install panel dependencies.' }
         & pnpm --dir apps/panel build
@@ -51,7 +57,20 @@ try {
         Copy-ReleasePart "crates/shift-core/assets/fonts/$name" "$folder/licenses/$name"
     }
     Copy-ReleasePart 'apps/panel/dist/licenses.txt' "$folder/licenses/panel.txt"
+    if ($Public) {
+        foreach ($binary in Get-ChildItem -LiteralPath $folder -Filter '*.exe') {
+            $data=[IO.File]::ReadAllBytes($binary.FullName)
+            foreach ($encoding in @([Text.Encoding]::UTF8, [Text.Encoding]::Unicode)) {
+                $text=$encoding.GetString($data)
+                foreach ($path in @($env:USERPROFILE,$root)) {
+                    if ($text.Contains($path,[StringComparison]::OrdinalIgnoreCase)) {
+                        throw "Local build path in $($binary.Name)"
+                    }
+                }
+            }
+        }
+    }
     $zip=Join-Path $root "target/portable/ShiftApp-$version-windows-x64.zip"
     Compress-Archive -LiteralPath "$folder/ShiftApp.exe","$folder/shift-ui.exe","$folder/shift-mcp.exe","$folder/shift-fps.exe","$folder/PresentMon-2.6.1-x64.exe","$folder/licenses" -DestinationPath $zip -Force
     Write-Output $zip
-} finally { Pop-Location }
+} finally { $env:CARGO_ENCODED_RUSTFLAGS=$oldFlags; Pop-Location }
