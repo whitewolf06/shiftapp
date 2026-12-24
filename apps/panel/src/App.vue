@@ -120,6 +120,9 @@ onUnmounted(() => {
         <Overview v-if="page === 'overview'" />
         <GameGroup v-else-if="section === 'group'" />
         <Automation v-else-if="page === 'automation'" />
+        <p v-else-if="page === 'agents' && current?.details === false" class="muted" role="status">
+          Загружаем заявки и историю перегрузок…
+        </p>
         <Agents v-else-if="page === 'agents'" />
         <Diagnostics v-else />
       </main>

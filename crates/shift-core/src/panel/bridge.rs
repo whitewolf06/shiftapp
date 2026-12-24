@@ -26,6 +26,10 @@ pub struct Member {
 #[serde(tag = "kind", rename_all = "lowercase", deny_unknown_fields)]
 pub enum Request {
     Status,
+    Pulse {
+        revision: u64,
+        details: bool,
+    },
     Protection {
         settings: crate::guard::Settings,
     },
@@ -219,18 +223,35 @@ pub fn start(
 
 impl crate::App {
     pub(super) fn ui_state(&mut self) -> Value {
+        self.panel_status(None)
+    }
+
+    pub(super) fn panel_status(&mut self, pulse: Option<(u64, bool)>) -> Value {
         let Some(conn) = self.panel.connection.as_mut() else {
             return Value::Null;
         };
         let (cpu, ram) = conn.meters.sample();
         let s = &self.state;
+        let revision = self.panel.revision;
+        if let Some((known, details)) = pulse
+            && known == revision
+        {
+            return json!({
+                "partial":true, "revision":revision, "details":details,
+                "busy":self.pending>0,"error":s.error,
+                "light":self.popup.as_ref().is_some_and(Popup::light),
+                "cpu":cpu,"ram":ram,"total_ram":conn.meters.total_ram(),
+                "diagnostics":self.diagnostics.status(),"agents":s.agents.panel_snapshot(details),
+                "page":conn.page,"navigation":conn.navigation
+            });
+        }
         let members: Vec<_> = s
             .members
             .iter()
             .map(|(pid, start)| json!({"pid":pid,"creation":start.to_string()}))
             .collect();
         json!({
-            "version":env!("CARGO_PKG_VERSION"),
+            "revision":revision, "version":env!("CARGO_PKG_VERSION"),
             "watch":s.roots,"automatic":s.automatic,
             "active":s.active,"game_since":s.game_since,"busy":self.pending>0,"members":members,
             "completed":s.completed,"pending_count":s.pending_count,"title":s.title,"error":s.error,
@@ -260,7 +281,16 @@ mod tests {
             )
             .is_ok()
         );
+        assert!(matches!(
+            serde_json::from_str::<Request>(r#"{"kind":"pulse","revision":3,"details":false}"#),
+            Ok(Request::Pulse {
+                revision: 3,
+                details: false
+            })
+        ));
         for text in [
+            r#"{"kind":"pulse","details":false}"#,
+            r#"{"kind":"pulse","revision":3,"details":false,"game":true}"#,
             r#"{"kind":"docker","items":[{"id":"abc","started":"t","mode":"stop","milli":0}]}"#,
             r#"{"kind":"docker","items":[{"id":"abc","started":"t","mode":"pause","milli":0,"name":"override"}]}"#,
             r#"{"kind":"docker","items":[],"endpoint":"remote"}"#,

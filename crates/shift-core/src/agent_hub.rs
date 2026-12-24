@@ -108,7 +108,15 @@ impl Dashboard {
         self.lock().settings.enabled
     }
     pub fn snapshot(&self) -> Value {
+        self.panel_snapshot(true)
+    }
+
+    pub fn panel_snapshot(&self, details: bool) -> Value {
         let live = self.lock();
+        if !details {
+            return json!({"enabled":live.settings.enabled,"log":live.settings.log,
+                "log_error":live.error,"rows":[], "guard":live.guard.snapshot(1), "executable":null});
+        }
         let exe = std::env::current_exe()
             .ok()
             .map(|f| f.with_file_name("shift-mcp.exe"));

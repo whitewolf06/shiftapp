@@ -202,10 +202,12 @@ impl App {
                         // An unsolicited snapshot must never consume a pending panel reply.
                         self.diagnostics.profile(&self.state, &state);
                         self.state = state;
+                        self.panel.revision += 1;
                     }
                     Reply::Updated(state) => {
                         self.diagnostics.profile(&self.state, &state);
                         self.state = state;
+                        self.panel.revision += 1;
                         self.sync_protection();
                         self.ui_complete();
                         self.sequence += 1;

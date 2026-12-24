@@ -31,6 +31,7 @@ struct Connection {
 #[derive(Default)]
 pub(crate) struct Panel {
     generation: u64,
+    pub(crate) revision: u64,
     slot: u8,
     disconnected: Option<Instant>,
     connection: Option<Connection>,
@@ -248,6 +249,10 @@ impl App {
             }
             return;
         }
+        if let Request::Pulse { revision, details } = request {
+            answer.send(Ok(self.panel_status(Some((revision, details)))));
+            return;
+        }
         if matches!(request, Request::Status) {
             if self.panel.loading() {
                 self.panel.connection.as_mut().unwrap().ready = true;
@@ -314,6 +319,7 @@ impl App {
             | Request::Recent { .. }
             | Request::History { .. }
             | Request::ConfirmServer { .. }
+            | Request::Pulse { .. }
             | Request::Status
             | Request::Projects
             | Request::Containers

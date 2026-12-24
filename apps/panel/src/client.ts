@@ -102,6 +102,8 @@ interface Diagnostics {
 }
 
 export interface Status {
+  revision?: number
+  details?: boolean
   agents?: AgentState
   apps?: ApplicationState
   version?: string
@@ -154,6 +156,7 @@ interface DesktopWindow {
 }
 
 type Request =
+  | { kind: 'pulse', revision: number, details: boolean }
   | ProtectionAction
   | { kind: 'trace', at_ms: number }
   | ApplicationAction
@@ -235,6 +238,7 @@ function docker(x: unknown): x is Status['docker'] {
 
 function status(x: unknown): x is Status {
   return record(x) && typeof x.active === 'boolean' && typeof x.busy === 'boolean'
+    && (x.revision === undefined || integer(x.revision))
     && (x.game_since == null || typeof x.game_since === 'string')
     && (x.policies === undefined || validPolicies(x.policies))
     && (x.agents === undefined || validAgents(x.agents))
@@ -267,11 +271,23 @@ function project(p: unknown): p is Project {
 }
 
 const badData = 'Не удалось прочитать ответ ядра. Проверь версии панели и ShiftApp.'
-export async function getStatus(request: Request): Promise<Status> {
-  const response = await bridge().core.invoke('panel', { request })
+export function decodeStatus(response: unknown, base?: Status, details?: boolean): Status {
+  if (record(response) && response.partial === true) {
+    if (base?.revision === undefined || response.revision !== base.revision || details === undefined || response.details !== details)
+      throw new Error(badData)
+    const { busy, error, light, cpu, ram, total_ram, diagnostics, agents, page, navigation } = response
+    if (!diagnostics || !agents)
+      throw new Error(badData)
+    response = { ...base, details, busy, error, light, cpu, ram, total_ram, diagnostics, agents, page, navigation }
+  }
   if (!status(response))
     throw new Error(badData)
   return response
+}
+
+export async function getStatus(request: Request, base?: Status): Promise<Status> {
+  const response = await bridge().core.invoke('panel', { request })
+  return decodeStatus(response, base, request.kind === 'pulse' ? request.details : undefined)
 }
 
 export async function getProjects(): Promise<Project[]> {

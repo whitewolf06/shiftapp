@@ -79,6 +79,8 @@ export function navigate(next: Destination, focus: string | null = null, discard
     reset()
   opened.value = focus
   page.value = next
+  if (next === 'agents' && entering && current.value?.details === false)
+    void poll()
   if (next === 'projects' && current.value && (entering || projectsDirty || focus?.startsWith('search:')))
     void refresh()
 }
@@ -102,7 +104,7 @@ function read(state: Status) {
   const previous = current.value
   if (!previous || previous.navigation !== state.navigation)
     navigate(state.page)
-  const membersChanged = !previous || !same(state.members, previous.members)
+  const membersChanged = !previous || (state.members !== previous.members && !same(state.members, previous.members))
   current.value = state
   if (!previous || state.policies?.node.enabled !== previous.policies?.node.enabled || state.active !== previous.active || membersChanged || !sameRoots(state.watch ?? [], previous.watch ?? []))
     reset()
@@ -210,9 +212,13 @@ async function poll() {
   if (pending.value || polling)
     return
   const before = version
+  const details = page.value === 'agents'
   polling = true
   try {
-    const status = await getStatus({ kind: 'status' })
+    const base = current.value
+    const status = base?.revision === undefined || connectionError.value
+      ? await getStatus({ kind: 'status' })
+      : await getStatus({ kind: 'pulse', revision: base.revision, details }, base)
     if (version !== before)
       return
     read(status)
@@ -228,6 +234,8 @@ async function poll() {
   }
   finally {
     polling = false
+    if (!details && page.value === 'agents' && current.value?.details === false && !connectionError.value && !document.hidden)
+      void poll()
   }
 }
 
