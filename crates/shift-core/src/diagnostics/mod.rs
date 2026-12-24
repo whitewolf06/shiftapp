@@ -1,5 +1,6 @@
 //! One writer for diagnostics. Idle means a blocking receive, no timer or GPU handle.
 mod drive;
+mod frames;
 mod gpu;
 mod history;
 mod incidents;
@@ -35,6 +36,7 @@ pub(crate) struct Status {
     samples: u64,
     marks: u64,
     latest: Option<recorder::Sample>,
+    fps_permission: Option<String>,
     pub error: Option<String>,
     #[serde(skip)]
     generation: u64,
@@ -140,6 +142,7 @@ impl Diagnostics {
         s.generation += 1;
         s.error = None;
         s.latest = None;
+        s.fps_permission = None;
         s.samples = 0;
         s.marks = 0;
         let id = s.generation;
@@ -193,6 +196,7 @@ impl Diagnostics {
         }
         s.recording = false;
         s.automatic = false;
+        s.fps_permission = None;
         s.latest = None;
         let id = s.generation;
         drop(s);

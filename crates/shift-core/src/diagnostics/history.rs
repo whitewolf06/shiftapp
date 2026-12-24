@@ -13,6 +13,14 @@ const MAX_BYTES: usize = 2 << 20;
 const FIELDS: &[&str] = &[
     "shiftapp_utc",
     "elapsed_ms",
+    "foreground_exe",
+    "foreground_pid",
+    "foreground_creation",
+    "frame_state",
+    "fps",
+    "frame_peak_ms",
+    "frame_us",
+    "frame_ago_ms",
     "docker",
     "docker_elapsed_ms",
     "game",
@@ -225,6 +233,20 @@ impl Recent {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn frames_round_trip_on_live_and_archived_timeline() {
+        let header = "shiftapp_utc,elapsed_ms,game,foreground_exe,fps,frame_us,frame_peak_ms,frame_ago_ms,cpu_pct";
+        let line = "2026-12-16T00:01:02.000Z,1000,1,race.exe,25,10000|10000|100000,100,5,87\n";
+        let mut live = Recent::default();
+        live.append(header, line.to_owned());
+        let file = window(&format!("{header}\n{line}"), None, true).unwrap();
+        let tail = live.read(1, None, 0);
+        assert_eq!(file["events"], tail["events"]);
+        assert_eq!(file["rows"], tail["rows"]);
+        assert_eq!(tail["events"][0]["kind"], "frame");
+        assert_eq!(file["rows"][0]["frame_us"], "10000|10000|100000");
+        assert_eq!(file["rows"][0]["cpu_pct"], "87");
+    }
     #[test]
     fn old_logs_are_readable_and_paths_are_rejected() {
         let sample = window(

@@ -83,6 +83,9 @@ impl Index {
                 .filter(|n| n.is_finite() && *n >= 0.0)
         };
         let cpu = number("cpu_pct");
+        if let Some(ms) = number("frame_peak_ms").filter(|v| *v >= 50.) {
+            self.push(event("frame", Some(ms)));
+        }
         let ram = number("ram_available_mib")
             .zip(number("ram_total_mib"))
             .filter(|(free, all)| *all > 0.0 && free <= all)

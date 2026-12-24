@@ -1,4 +1,5 @@
 #![windows_subsystem = "windows"]
+mod fps;
 mod icons;
 mod lifetime;
 mod link;
@@ -60,6 +61,15 @@ async fn panel(
             .map_err(|e| e.to_string())?;
     }
     let link = link.inner().clone();
+    if request["kind"] == "capturefps" {
+        if test.inner().is_some() {
+            return Err("Тестовый режим".into());
+        }
+        let owner = window.hwnd().map_err(|e| e.to_string())?.0 as isize;
+        return tauri::async_runtime::spawn_blocking(move || fps::request(link, owner))
+            .await
+            .map_err(|e| e.to_string())?;
+    }
     tauri::async_runtime::spawn_blocking(move || link.call(request))
         .await
         .map_err(|e| e.to_string())?

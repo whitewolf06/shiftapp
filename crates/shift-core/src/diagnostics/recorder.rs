@@ -16,6 +16,10 @@ use windows::Win32::System::SystemInformation::GetSystemTime;
 #[derive(Clone, Default, serde::Serialize)]
 pub(super) struct Sample {
     #[serde(flatten)]
+    frames: super::frames::Metrics,
+    #[serde(skip)]
+    utc: windows::Win32::Foundation::SYSTEMTIME,
+    #[serde(flatten)]
     system: Reading,
     #[serde(flatten)]
     drive: super::drive::Drive,
@@ -30,8 +34,7 @@ pub(super) struct Sample {
 
 impl Sample {
     fn csv(&self, elapsed: u128, game: bool) -> io::Result<(String, String)> {
-        // SAFETY: the function returns the current UTC time by value.
-        let t = unsafe { GetSystemTime() };
+        let t = self.utc;
         let mut row = format!(
             "{:04}-{:02}-{:02}T{:02}:{:02}:{:02}.{:03}Z,{elapsed},{}",
             t.wYear,
@@ -68,6 +71,8 @@ impl Sample {
 }
 
 struct Capture {
+    frames: super::frames::Frames,
+    pending: Option<(Instant, u64, bool, Sample)>,
     id: u64,
     context: Context,
     start: Instant,
@@ -86,6 +91,8 @@ impl Capture {
         let log = Log::new(dir)?;
         let docker = crate::docker::stats::recording::Feed::start(context.docker());
         Ok(Self {
+            frames: super::frames::Frames::start(),
+            pending: None,
             id,
             context,
             start,
@@ -103,7 +110,11 @@ impl Capture {
         let (docker_elapsed_ms, docker, outside_docker) = self.docker.take(self.start);
         let disk = self.context.meters.disk();
         let now = Instant::now();
-        let mut sample = Sample {
+        let boundary = shift_core::frame_bus::ticks();
+        let sample = Sample {
+            // SAFETY: returns the UTC time by value. Preserve it across ETW delivery.
+            utc: unsafe { GetSystemTime() },
+            frames: Default::default(),
             drive: super::drive::Drive::sample(disk, now),
             docker,
             outside_docker,
@@ -113,17 +124,38 @@ impl Capture {
             gpu: self.gpu.sample(),
             cpu_temp_c: temperature::cpu_temp_c(),
         };
-        let (header, row) = sample.csv(
-            now.duration_since(self.start).as_millis(),
-            self.context.game,
-        )?;
+        self.commit(shared)?;
+        self.next = now + Duration::from_secs(1);
+        self.pending = Some((now, boundary, self.context.game, sample));
+        if !self.frames.running() {
+            self.commit(shared)?
+        }
+        Ok(())
+    }
+
+    fn commit(&mut self, shared: &Shared) -> io::Result<()> {
+        let Some((now, boundary, game, mut sample)) = self.pending.take() else {
+            return Ok(());
+        };
+        sample.frames = self.frames.sample(
+            boundary,
+            sample
+                .system
+                .foreground_pid
+                .zip(sample.system.foreground_creation),
+        );
+        let mark = sample.mark != 0;
+        let (header, row) = sample.csv(now.duration_since(self.start).as_millis(), game)?;
         let usage = self.log.append(&header, &row)?;
         self.recent.append(&header, row);
         // The live status is also polled outside Diagnostics. Keep the large
         // container list in the recording, not in every panel status.
         sample.docker = None;
+        sample.frames.frame_us = None;
         // Hold the slower Docker measurement only for live display, never in the CSV.
-        if let Some(value) = &sample.outside_docker {
+        if game != self.context.game {
+            self.last_docker = None;
+        } else if let Some(value) = &sample.outside_docker {
             self.last_docker = Some((now, value.clone()));
         } else if let Some((at, value)) = &self.last_docker
             && at.elapsed() <= Duration::from_secs(4)
@@ -138,12 +170,20 @@ impl Capture {
         if s.generation == self.id {
             s.samples += 1;
             s.marks += u64::from(mark);
-            if s.recording {
+            if s.recording && game == self.context.game {
+                s.fps_permission = self.frames.permission();
                 s.latest = Some(sample);
             }
         }
-        self.next = now + Duration::from_secs(1);
         Ok(())
+    }
+
+    fn finish(&mut self, shared: &Shared) -> io::Result<()> {
+        if self.pending.is_some() && self.frames.running() {
+            std::thread::sleep(Duration::from_millis(420));
+        }
+        self.commit(shared)?;
+        self.log.flush()
     }
 }
 
@@ -231,14 +271,14 @@ pub(super) fn listen(dir: PathBuf, rx: Receiver<Message>, shared: Shared) {
             }
             Some(Message::Stop(id)) => {
                 if let Some(mut c) = active.take()
-                    && let Err(e) = c.log.flush()
+                    && let Err(e) = c.finish(&shared)
                 {
                     failed(&dir, &shared, id, e)
                 }
             }
             None => {
                 if let Some(mut c) = active {
-                    let _ = c.log.flush();
+                    let _ = c.finish(&shared);
                 }
                 break;
             }
