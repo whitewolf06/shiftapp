@@ -233,7 +233,6 @@ impl App {
                 self.tray.install()?;
                 self.refresh()?;
             }
-            window::PROBE => self.state.agents.acknowledge(),
             window::SUSPEND => {
                 // Windows revokes outstanding requests on explicit sleep.
                 let _ = self

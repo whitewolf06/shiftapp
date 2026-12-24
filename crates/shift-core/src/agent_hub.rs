@@ -21,7 +21,6 @@ struct Live {
     settings: Settings,
     budget: Budget,
     guard: Guard,
-    probe: Option<(Instant, Option<u64>)>,
     error: bool,
 }
 
@@ -34,23 +33,6 @@ impl Dashboard {
     }
     pub fn change_awake(&self, action: &AwakeAction) -> Result<crate::awake::Status, &'static str> {
         self.lock().awake.change(action)
-    }
-    pub fn probe(&self) -> (Option<u64>, bool) {
-        let mut live = self.lock();
-        let lag = match live.probe {
-            Some((t, None)) => return (Some(t.elapsed().as_millis() as u64), false),
-            Some((_, Some(elapsed))) => Some(elapsed),
-            None => None,
-        };
-        live.probe = Some((Instant::now(), None));
-        (lag, true)
-    }
-    pub fn acknowledge(&self) {
-        if let Some((sent, elapsed)) = &mut self.lock().probe
-            && elapsed.is_none()
-        {
-            *elapsed = Some(sent.elapsed().as_millis() as u64);
-        }
     }
     pub fn configure_guard(&self, cfg: guard::Settings) {
         let mut live = self.lock();

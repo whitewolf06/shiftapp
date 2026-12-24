@@ -25,6 +25,7 @@ impl Drop for Monitor {
 }
 
 pub fn start(view: Dashboard, dir: &Path, address: isize) -> Result<Monitor, String> {
+    let probe = window::Probe::bind();
     let (tx, stop) = mpsc::channel();
     let (save, rx) = mpsc::sync_channel(1);
     let writer = view.clone();
@@ -61,11 +62,7 @@ pub fn start(view: Dashboard, dir: &Path, address: isize) -> Result<Monitor, Str
                     disk = disk::Query::open();
                     misses = 0;
                 }
-                // One outstanding message at most. Never wait for a stalled UI thread.
-                let (lag_ms, post) = view.probe();
-                if post && !window::notify(address, window::PROBE) {
-                    view.acknowledge();
-                }
+                let lag_ms = probe.sample(address);
                 let sample = Sample {
                     cpu: meters.sample().0,
                     free_mib: meters.available_mib(),

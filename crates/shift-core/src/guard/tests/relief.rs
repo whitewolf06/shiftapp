@@ -142,12 +142,7 @@ fn bounded_before_and_after_trace_survives_recovery_but_not_in_mcp_payload() {
 }
 
 #[test]
-fn probe_is_bounded_and_settings_are_strict() {
-    let v = crate::agent_hub::Dashboard::default();
-    assert_eq!(v.probe(), (None, true));
-    assert!(!v.probe().1);
-    v.acknowledge();
-    assert!(v.probe().1);
+fn settings_are_strict() {
     assert!(
         serde_json::from_str::<Settings>(r#"{"mode":"kill","hotkey":true,"telemetry":true}"#)
             .is_err()

@@ -1,3 +1,5 @@
+mod probe;
+pub(crate) use probe::Probe;
 use std::sync::atomic::{AtomicU32, Ordering};
 use windows::{
     Win32::{
@@ -25,6 +27,10 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LR
     // SAFETY: this callback runs only on the thread owning hwnd. Post instead of
     // borrowing application state across nested Win32 dispatch.
     unsafe {
+        if msg == PROBE {
+            probe::acknowledge(w.0);
+            return LRESULT(0);
+        }
         // The shell may send the notification directly to the window procedure.
         // Normalize both sent and queued callbacks into one queued menu event.
         if msg == crate::tray::CALLBACK {
