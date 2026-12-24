@@ -231,7 +231,7 @@ export function installTestClient(version) {
         if (kind === 'relieve')
           Object.assign(state.agents.guard, { active: 'manual', stage: 'limited', incidents: [{ at_ms: 8000, end_ms: null, game: state.active, cause: 'manual', stage: 'limited', sample: state.agents.guard.sample, outcome: 'active', limited: 0, failed: 0 }] })
         if (kind === 'releaseload')
-          Object.assign(state.agents.guard, { active: null, stage: null, incidents: [] })
+          Object.assign(state.agents.guard, { active: null, stage: null, incidents: [{ ...state.agents.guard.incidents[0], end_ms: 12000, outcome: 'released' }] })
         if (kind === 'trace')
           return window.fixture.trace
         if (kind === 'applist')

@@ -37,7 +37,7 @@ function change(value: unknown) {
         Аварийный сброс
       </h2>
       <WlButton v-if="incident && limited" size="sm" variant="secondary" :disabled="busy" @click="run({ kind: 'releaseload', at_ms: incident.at_ms })">
-        Снять лимит
+        {{ incident.cause === 'manual' ? 'Отменить сброс' : 'Снять лимит' }}
       </WlButton>
       <WlButton v-else size="sm" variant="secondary" :disabled="busy" @click="run({ kind: 'relieve' })">
         Снизить нагрузку
@@ -45,6 +45,7 @@ function change(value: unknown) {
     </div>
     <p>Временно ограничим CPU сборок и тестов, запущенных через ShiftApp. Все программы останутся открыты. Когда нагрузка снизится, снимем лимиты.</p>
     <div v-if="incident && guard.stage" class="banner" role="status">
+      <strong v-if="incident.cause === 'manual'">Ручной сброс активен. </strong>
       <template v-if="limited && !incident.limited && !incident.failed">
         Сборок и тестов под управлением ShiftApp нет. Новые тяжёлые заявки отложены.
       </template>

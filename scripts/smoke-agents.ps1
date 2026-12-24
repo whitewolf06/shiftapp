@@ -3,6 +3,7 @@
 param(
     [string]$Exe=(Join-Path $PSScriptRoot '../target/release/shift-core.exe'),
     [string]$ClientExe,
+    [switch]$CheckRecovery,
     [ValidateRange(0,10)][int]$AwakeMinutes=0
 )
 Set-StrictMode -Version Latest
@@ -114,6 +115,17 @@ try {
     $manual=Invoke-ShiftTool 'request_resources' @{project='fixture';job='manual-test';operation='test';workers=1;ram_mib=256;adjustable=$true}
     if ($manual.guard.active -ne 'manual' -or $manual.guard.stage -ne 'limited' -or
         $manual.decision -ne 'defer' -or $manual.reason -ne 'overload') {throw 'MCP did not see manual relief'}
+    if ($CheckRecovery) {
+        Send-Mode 5 0x312
+        Start-Sleep -Seconds 14
+        $after=(Invoke-ShiftTool 'get_status' @{}).guard
+        $incident=$after.incidents[0]
+        if ($after.active -or $incident.at_ms -ne $manual.guard.incidents[0].at_ms -or
+            $incident.outcome -ne 'recovered' -or !$incident.end_ms) {
+            throw "Expected one recovered incident after five calm samples. Last sample: $($after.sample | ConvertTo-Json -Compress)"
+        }
+        "Manual recovery in $($incident.end_ms - $incident.at_ms) ms, last lag $($after.sample.lag_ms) ms"
+    }
     [pscustomobject]@{version=$init.result.serverInfo.version;decisions=@($a.decision,$b.decision,$c.decision)
         manual=$manual.guard.active;protected=$manual.reason
         latency_ms=$latency; adapter_idle_cpu_ms_5s=$peerMs

@@ -47,7 +47,7 @@ const elapsed = computed(() => {
       </template>
       <span v-else>Пока нет показаний</span>
       <button v-if="guard" class="row link" @click="navigate('agents')">
-        <ShieldAlert v-if="guard.active" :size="16" />{{ guard.active ? 'Идёт перегрузка' : 'Перегрузки' }} <ArrowUpRight :size="15" />
+        <ShieldAlert v-if="guard.active" :size="16" />{{ guard.active === 'manual' ? 'Ручной сброс' : guard.active ? 'Идёт перегрузка' : 'Перегрузки' }} <ArrowUpRight :size="15" />
       </button>
     </div>
   </section>
