@@ -1,4 +1,4 @@
-//! Native tray rendering uses the same two palettes as docs/prototype.
+//! Native tray rendering uses the same two palettes as the main panel.
 mod dib;
 mod glyph;
 mod raster;

@@ -101,7 +101,7 @@ fn create_icon(size: usize, active: bool) -> Result<Owned<HICON>, String> {
     }
 }
 
-// Top ribbon of docs/prototype/src/Brand.vue in its 32-unit viewBox.
+// Top ribbon of apps/panel/src/Brand.vue in its 32-unit viewBox.
 // The second path is the first rotated by 180 degrees about the centre.
 const RIBBON: &[(f32, f32)] = &[
     (2.0, 16.0),
