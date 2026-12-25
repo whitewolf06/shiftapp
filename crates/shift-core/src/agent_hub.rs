@@ -76,8 +76,11 @@ impl Dashboard {
     pub fn set_work_cpu_target(&self, target: u32) {
         self.lock().budget.set_work_cpu_target(target);
     }
-    pub fn can_report_work_lag(&self, id: u64) -> bool {
-        self.lock().guard.is_work_reset(id)
+    pub fn lag_feedback(&self, id: u64) -> Option<guard::LagFeedback> {
+        self.lock().guard.lag_feedback(id)
+    }
+    pub fn record_lag_feedback(&self, id: u64, feedback: guard::LagFeedback) {
+        self.lock().guard.record_lag_feedback(id, feedback);
     }
     pub fn active_incident(&self) -> Option<(u64, guard::Stage)> {
         let live = self.lock();

@@ -64,7 +64,14 @@ impl Worker {
                         break;
                     };
                     let answer = match command {
-                        Command::Apply(action) => Reply::Updated(session.apply(action)),
+                        Command::Apply(action) => {
+                            let saves_incident = matches!(action, Action::ReportWorkLag(_));
+                            let state = session.apply(action);
+                            if saves_incident && state.error.is_none() {
+                                window::notify(address, window::GUARD_SAVE);
+                            }
+                            Reply::Updated(state)
+                        }
                         Command::BuildsChanged => match session.observe_builds() {
                             Some(state) => Reply::Observed(state),
                             None => continue,

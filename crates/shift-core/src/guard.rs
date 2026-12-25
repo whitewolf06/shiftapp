@@ -1,5 +1,6 @@
 mod dialog;
 mod disk;
+mod feedback;
 mod history;
 mod monitor;
 mod pressure;
@@ -7,6 +8,7 @@ mod pressure;
 mod tests;
 
 pub(crate) use dialog::Dialogs;
+pub use feedback::LagFeedback;
 pub use history::{Events, Incident, Stage};
 use history::{KEEP, Outcome, Point};
 pub use monitor::{Monitor, start};
@@ -73,10 +75,18 @@ impl Guard {
     pub fn disk(&self) -> Option<(Instant, Disk)> {
         Some((self.measured?, self.sample.disk?))
     }
-    pub fn is_work_reset(&self, id: u64) -> bool {
+    pub fn lag_feedback(&self, id: u64) -> Option<LagFeedback> {
         self.rows
             .iter()
-            .any(|row| row.at_ms == id && !row.game && row.cause == Cause::Manual)
+            .find(|row| {
+                row.at_ms == id && !row.game && row.cause == Cause::Manual && row.feedback.is_none()
+            })
+            .map(LagFeedback::assess)
+    }
+    pub fn record_lag_feedback(&mut self, id: u64, feedback: LagFeedback) {
+        if let Some(row) = self.rows.iter_mut().find(|row| row.at_ms == id) {
+            row.feedback = Some(feedback);
+        }
     }
     pub fn stage(&self) -> Option<Stage> {
         self.detector
@@ -121,6 +131,7 @@ impl Guard {
             end_ms: None,
             outcome: Outcome::Active,
             trace,
+            feedback: None,
             signals: self.sample.signals(game),
         });
         self.rows.truncate(KEEP);

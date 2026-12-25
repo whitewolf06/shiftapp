@@ -22,6 +22,7 @@ export interface Incident {
   stage?: keyof typeof stages
   signals?: boolean[]
   points?: number
+  feedback?: { signals: boolean[], sustained_cpu: boolean, cpu_target: number | null }
   at_ms: number
   end_ms: number | null
   cause: Cause
@@ -58,6 +59,13 @@ export interface Point { at_ms: number, sample: Reading }
 export function validTrace(x: unknown): x is Point[] {
   return Array.isArray(x) && x.length <= 13 && x.every(p => !!p && timestamp(p.at_ms) && reading(p.sample))
 }
+function validFeedback(value: Incident['feedback']) {
+  if (value === undefined)
+    return true
+  return !!value && Array.isArray(value.signals) && value.signals.length === 4
+    && value.signals.every(signal => typeof signal === 'boolean') && typeof value.sustained_cpu === 'boolean'
+    && (value.cpu_target === null || (value.sustained_cpu && Number.isInteger(value.cpu_target) && value.cpu_target >= 70 && value.cpu_target <= 100))
+}
 function validStage(x: unknown) {
   return typeof x === 'string' && Object.hasOwn(stages, x)
 }
@@ -71,6 +79,7 @@ export function validGuard(value: unknown): value is Guard {
       && (e.stage === undefined || validStage(e.stage))
       && (e.points === undefined || (count(e.points) && e.points <= 13))
       && (e.signals === undefined || (Array.isArray(e.signals) && e.signals.length === 4 && e.signals.every(x => typeof x === 'boolean')))
+      && validFeedback(e.feedback)
       && (e.end_ms === null || timestamp(e.end_ms)) && typeof e.game === 'boolean' && cause(e.cause)
       && typeof e.outcome === 'string' && Object.hasOwn(outcomes, e.outcome)
       && count(e.limited) && count(e.failed) && reading(e.sample))

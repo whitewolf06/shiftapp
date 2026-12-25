@@ -11,6 +11,9 @@ const props = defineProps<{ guard: Guard }>()
 const sample = computed(() => props.guard.sample)
 const manual = computed(() => props.guard.active === 'manual' && props.guard.incidents[0]?.cause === 'manual' && props.guard.incidents[0]?.outcome === 'active' ? props.guard.incidents[0] : null)
 const disk = computed(() => sample.value.disk)
+function signals(list: boolean[]) {
+  return ['CPU', 'ОЗУ', 'диск C:', 'отклик трея'].filter((_, i) => list[i]).join(', ')
+}
 const fmt = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2 })
 function number(n: number | null | undefined, unit = '') {
   return n == null ? '—' : fmt.format(n) + unit
@@ -76,7 +79,12 @@ function metrics(s: Reading) {
         <p>{{ metrics(item.sample).map(([name, value]) => `${name } ${ value}`).join(' · ') }}</p>
         <p v-if="item.stage">
           {{ item.cause === 'manual' && !item.limited ? 'Без лимита CPU' : stages[item.stage] }} · Отклик трея {{ number(item.sample.lag_ms, ' мс') }}
-          <span v-if="item.signals?.some(Boolean)"> · Признаки — {{ ['CPU', 'ОЗУ', 'диск C:', 'отклик трея'].filter((_, i) => item.signals?.[i]).join(', ') }}</span>
+          <span v-if="item.signals?.some(Boolean)"> · Признаки — {{ signals(item.signals) }}</span>
+        </p>
+        <p v-if="item.feedback">
+          <b>Отмечено подлагивание.</b>
+          {{ signals(item.feedback.signals) ? 'Признаки перед сбросом — ' + signals(item.feedback.signals) + '.' : 'По доступным замерам признаков перегрузки нет.' }}
+          {{ item.feedback.cpu_target == null ? 'Потолок CPU прежний.' : 'Потолок CPU снижен до ' + item.feedback.cpu_target + '%.' }}
         </p>
         <p>Групп с лимитом CPU на пике · {{ item.limited }}<span v-if="item.failed"> · Ошибок при смене лимитов · {{ item.failed }}</span></p>
         <GuardTrace v-if="item.points" :incident="item" />

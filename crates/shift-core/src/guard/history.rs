@@ -1,4 +1,7 @@
-use super::pressure::{Cause, Sample};
+use super::{
+    LagFeedback,
+    pressure::{Cause, Sample},
+};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::VecDeque,
@@ -37,6 +40,8 @@ pub struct Incident {
     pub signals: [bool; 4],
     #[serde(default)]
     pub trace: Vec<Point>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub feedback: Option<LagFeedback>,
     pub at_ms: u64,
     pub game: bool,
     pub cause: Cause,
@@ -50,10 +55,14 @@ pub struct Incident {
 impl Incident {
     pub fn summary(&self) -> serde_json::Value {
         // Never copy the entire flight record to every MCP or panel poll.
-        serde_json::json!({"at_ms": self.at_ms, "game":self.game,"cause":self.cause,
+        let mut value = serde_json::json!({"at_ms": self.at_ms, "game":self.game,"cause":self.cause,
             "sample":self.sample,"limited":self.limited,"failed":self.failed,
             "end_ms":self.end_ms,"outcome":self.outcome,"stage":self.stage,
-            "signals":self.signals,"points":self.trace.len()})
+            "signals":self.signals,"points":self.trace.len()});
+        if let Some(feedback) = self.feedback {
+            value["feedback"] = serde_json::json!(feedback);
+        }
+        value
     }
 }
 

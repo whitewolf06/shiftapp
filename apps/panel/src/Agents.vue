@@ -94,14 +94,17 @@ async function copy() {
       </details>
     </section>
     <section v-if="state.work_cpu_target !== undefined" class="surface">
-      <label for="work-cpu-target" class="row spread cpu-label">
-        Потолок CPU для заявок в «Работе» <output for="work-cpu-target">{{ cpuTarget }}%</output>
-      </label>
-      <input
-        id="work-cpu-target" v-model.number="cpuTarget" type="range" min="70" max="100" step="1"
-        :disabled="busy || game" :aria-valuetext="cpuTarget + '%'" @change="saveCpuTarget"
-      >
-      <p>Если компьютер подлагивает, отметь это в окне аварийного сброса. Потолок снизится на 3 пункта за эпизод.</p>
+      <div class="row spread cpu-setting">
+        <label for="work-cpu-target" class="cpu-label">Потолок CPU в «Работе»</label>
+        <div class="row cpu-control">
+          <input
+            id="work-cpu-target" v-model.number="cpuTarget" type="range" min="70" max="100" step="1"
+            :disabled="busy || game" :aria-valuetext="cpuTarget + '%'" @change="saveCpuTarget"
+          >
+          <output for="work-cpu-target">{{ cpuTarget }}%</output>
+        </div>
+      </div>
+      <p>Отметки подлагиваний и показания CPU, ОЗУ и диска видны в истории перегрузок.</p>
     </section>
     <section v-if="state.enabled" class="surface tasks">
       <div class="row spread">
@@ -176,8 +179,10 @@ details:not([open]) summary svg { transform:rotate(-90deg) }
 .setup { margin-top:16px; flex-wrap:wrap }
 pre { user-select:text; white-space:pre-wrap; overflow-wrap:anywhere; background:var(--soft); padding:13px; line-height:1.55; font-size:13px; border-radius:var(--wl-radius-sm) }
 .cpu-label { font-weight:600 }
-.cpu-label output { font-variant-numeric:tabular-nums }
-#work-cpu-target { width:100%; margin-top:12px; accent-color:var(--wl-text-accent) }
+.cpu-setting { flex-wrap:wrap; gap:8px 16px }
+.cpu-control { gap:8px }
+.cpu-control output { min-width:4ch; text-align:right; font-variant-numeric:tabular-nums }
+#work-cpu-target { width:140px; accent-color:var(--wl-text-accent) }
 .idle { margin:18px 0 5px }
 .job { display:grid; align-items:center; grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) minmax(90px,auto); gap:14px; margin-top:14px; padding-top:14px; border-top:1px solid var(--line); overflow-wrap:anywhere }
 .job b { font-weight:600 }

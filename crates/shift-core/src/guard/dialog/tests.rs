@@ -17,6 +17,7 @@ fn example(ask: bool) -> Incident {
         end_ms: None,
         outcome: Outcome::Active,
         trace: vec![],
+        feedback: None,
         sample: Sample {
             cpu: Some(97),
             free_mib: Some(6012),
@@ -120,7 +121,7 @@ fn work_feedback_is_selectable_and_leaves_the_emergency_limit_active() {
     .join()
     .unwrap();
     assert_eq!(choice, Some(REPORT_LAG));
-    assert!(view.can_report_work_lag(row.at_ms));
+    assert!(view.lag_feedback(row.at_ms).is_some());
     assert!(!apply_choice(&view, &row, choice));
     assert_eq!(view.active_incident(), Some((row.at_ms, Stage::Limited)));
     let game = Incident { game: true, ..row };

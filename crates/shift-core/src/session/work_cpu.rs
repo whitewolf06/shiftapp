@@ -21,12 +21,16 @@ impl Default for Policy {
 }
 
 impl Policy {
-    fn with_feedback(self, id: u64) -> Option<Self> {
+    fn with_feedback(self, id: u64, sustained_cpu: bool) -> Option<Self> {
         if self.last_feedback_ms.is_some_and(|previous| id <= previous) {
             return None;
         }
         Some(Self {
-            target: self.target.saturating_sub(STEP).max(WORK_CPU_MIN),
+            target: if sustained_cpu {
+                self.target.saturating_sub(STEP).max(WORK_CPU_MIN)
+            } else {
+                self.target
+            },
             last_feedback_ms: Some(id),
         })
     }
@@ -54,10 +58,12 @@ impl Session {
     }
 
     pub(super) fn report_work_lag(&mut self, id: u64) -> Result<(), String> {
-        if self.agents.view.can_report_work_lag(id)
-            && let Some(policy) = self.work_cpu.with_feedback(id)
+        if let Some(mut feedback) = self.agents.view.lag_feedback(id)
+            && let Some(policy) = self.work_cpu.with_feedback(id, feedback.sustained_cpu)
         {
+            feedback.cpu_target = (policy.target != self.work_cpu.target).then_some(policy.target);
             self.save_work_cpu(policy)?;
+            self.agents.view.record_lag_feedback(id, feedback);
         }
         Ok(())
     }
@@ -81,11 +87,13 @@ mod tests {
 
     #[test]
     fn each_episode_reduces_target_once_down_to_the_floor() {
-        let first = Policy::default().with_feedback(2).unwrap();
+        let unchanged = Policy::default().with_feedback(1, false).unwrap();
+        assert_eq!(unchanged.target, 100);
+        let first = unchanged.with_feedback(2, true).unwrap();
         assert_eq!(first.target, 97);
-        assert!(first.with_feedback(2).is_none());
-        assert!(first.with_feedback(1).is_none());
-        let last = (3..15).fold(first, |policy, id| policy.with_feedback(id).unwrap());
+        assert!(first.with_feedback(2, true).is_none());
+        assert!(first.with_feedback(1, true).is_none());
+        let last = (3..15).fold(first, |policy, id| policy.with_feedback(id, true).unwrap());
         assert_eq!(last.target, WORK_CPU_MIN);
     }
 }
