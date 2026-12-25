@@ -268,6 +268,7 @@ impl App {
             return;
         }
         let action = match request {
+            Request::WorkCpu { target } => Action::WorkCpu(target),
             Request::Agents { settings } => Action::Agents(settings),
             Request::Protection { settings } => Action::Protection(settings),
             Request::Applications { rules } => Action::Applications(rules),

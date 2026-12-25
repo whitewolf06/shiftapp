@@ -41,6 +41,7 @@ export interface AgentJob {
   lease_seconds: number
 }
 export interface AgentState extends AgentSettings {
+  work_cpu_target?: number
   guard?: Guard
   log_error: boolean
   rows: AgentJob[]
@@ -51,6 +52,7 @@ export function validAgents(x: unknown): x is AgentState {
     return false
   const s = x as Partial<AgentState>
   return typeof s.enabled === 'boolean' && typeof s.log_error === 'boolean'
+    && (s.work_cpu_target === undefined || (Number.isInteger(s.work_cpu_target) && s.work_cpu_target >= 70 && s.work_cpu_target <= 100))
     && (s.guard === undefined || validGuard(s.guard))
     && (s.executable === null || typeof s.executable === 'string')
     && (s.log === 'off' || s.log === 'brief' || s.log === 'detailed')

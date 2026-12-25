@@ -73,6 +73,12 @@ impl Dashboard {
             .map(|row| json!(row.trace))
             .ok_or_else(|| "Этой записи больше нет в журнале.".to_owned())
     }
+    pub fn set_work_cpu_target(&self, target: u32) {
+        self.lock().budget.set_work_cpu_target(target);
+    }
+    pub fn can_report_work_lag(&self, id: u64) -> bool {
+        self.lock().guard.is_work_reset(id)
+    }
     pub fn active_incident(&self) -> Option<(u64, guard::Stage)> {
         let live = self.lock();
         Some((live.guard.rows.front()?.at_ms, live.guard.stage()?))
@@ -115,13 +121,13 @@ impl Dashboard {
         let live = self.lock();
         if !details {
             return json!({"enabled":live.settings.enabled,"log":live.settings.log,
-                "log_error":live.error,"rows":[], "guard":live.guard.snapshot(1), "executable":null});
+                "log_error":live.error,"work_cpu_target":live.budget.work_cpu_target(),"rows":[], "guard":live.guard.snapshot(1), "executable":null});
         }
         let exe = std::env::current_exe()
             .ok()
             .map(|f| f.with_file_name("shift-mcp.exe"));
         json!({"enabled":live.settings.enabled,"log":live.settings.log,
-            "log_error":live.error,"rows":live.budget.rows(Instant::now()),
+            "log_error":live.error,"work_cpu_target":live.budget.work_cpu_target(),"rows":live.budget.rows(Instant::now()),
             "guard":live.guard.snapshot(32), "executable":exe})
     }
 }

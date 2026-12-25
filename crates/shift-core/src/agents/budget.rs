@@ -16,9 +16,12 @@ pub struct Load {
     pub cores: u32,
 }
 
-#[derive(Default)]
+pub const WORK_CPU_MIN: u32 = 70;
+pub const WORK_CPU_MAX: u32 = 100;
+
 pub struct Budget {
     pub game: bool,
+    work_cpu_target: u32,
     pressure: bool,
     entries: Vec<Entry>,
 }
@@ -50,7 +53,26 @@ impl Entry {
     }
 }
 
+impl Default for Budget {
+    fn default() -> Self {
+        Self {
+            game: false,
+            work_cpu_target: WORK_CPU_MAX,
+            pressure: false,
+            entries: Vec::new(),
+        }
+    }
+}
+
 impl Budget {
+    pub fn set_work_cpu_target(&mut self, target: u32) {
+        self.work_cpu_target = target.clamp(WORK_CPU_MIN, WORK_CPU_MAX);
+    }
+
+    pub fn work_cpu_target(&self) -> u32 {
+        self.work_cpu_target
+    }
+
     pub fn clear(&mut self) {
         self.entries.clear();
     }
@@ -273,7 +295,7 @@ impl Budget {
         let (target, free) = if self.game {
             (60u32, 4096)
         } else {
-            (80u32, 2048)
+            (self.work_cpu_target, 2048)
         };
         if load.free_mib.saturating_sub(mib) < u64::from(task.ram_mib) + free {
             return (0, "ram");

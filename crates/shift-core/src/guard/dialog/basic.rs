@@ -1,7 +1,13 @@
 //! System controls are also the high contrast and low resource fallback.
 use super::*;
 
-pub(super) fn create(instance: HINSTANCE, body: &str, ask: bool, manual: bool) -> Option<Owned> {
+pub(super) fn create(
+    instance: HINSTANCE,
+    body: &str,
+    ask: bool,
+    manual: bool,
+    feedback: bool,
+) -> Option<Owned> {
     // SAFETY: the window and every control are owned by this dialog thread.
     unsafe {
         let scale = GetDpiForSystem() as i32;
@@ -85,7 +91,10 @@ pub(super) fn create(instance: HINSTANCE, body: &str, ask: bool, manual: bool) -
                 34,
             )?;
         }
-        if manual {
+        if feedback {
+            control(RELEASE, "Отменить сброс", 18, 174, 124, 34)?;
+            control(REPORT_LAG, "Есть подлагивания", 152, 174, 120, 34)?;
+        } else if manual {
             control(RELEASE, "Отменить сброс", 18, 174, 254, 34)?;
         } else if !ask {
             control(RELEASE, "Снять лимит", 138, 174, 134, 34)?;

@@ -82,6 +82,7 @@ fn ticket_is_single_use_hidden_and_rechecks_mode_and_pressure() {
 #[test]
 fn reserves_once_limits_parallelism_and_only_releases_own_job() {
     let mut b = Budget::default();
+    b.set_work_cpu_target(80);
     let now = Instant::now();
     for _ in 0..2 {
         let result = b.handle(&request("a"), load(), now).unwrap();
@@ -109,6 +110,31 @@ fn reserves_once_limits_parallelism_and_only_releases_own_job() {
     assert_eq!(
         b.handle(&request("d"), load(), now + LEASE).unwrap()["reserved_workers"],
         4
+    );
+}
+
+#[test]
+fn work_cpu_target_changes_admission_without_disabling_protection() {
+    let mut budget = Budget::default();
+    let now = Instant::now();
+    let busy = load().map(|reading| Load {
+        cpu_percent: 60,
+        ..reading
+    });
+    assert_eq!(budget.work_cpu_target(), 100);
+    assert_eq!(
+        budget.handle(&request("first"), busy, now).unwrap()["decision"],
+        "allow"
+    );
+    budget.clear();
+    budget.set_work_cpu_target(77);
+    let result = budget.handle(&request("second"), busy, now).unwrap();
+    assert_eq!(result["decision"], "limit");
+    assert_eq!(result["workers"], 1);
+    budget.protect(true);
+    assert_eq!(
+        budget.handle(&request("third"), busy, now).unwrap()["reason"],
+        "overload"
     );
 }
 

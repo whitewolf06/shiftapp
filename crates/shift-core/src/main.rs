@@ -254,6 +254,13 @@ impl App {
             }
             window::PRESSURE => self.pressure(),
             window::GUARD_SAVE => self.monitor.changed(),
+            window::WORK_LAG if !self.exiting => {
+                let id = (msg.wParam.0 as u32) as u64 | ((msg.lParam.0 as u32 as u64) << 32);
+                if self.diagnostics.status().recording {
+                    let _ = self.diagnostics.mark();
+                }
+                self.send(Command::Apply(Action::ReportWorkLag(id)))?;
+            }
             window::UI_REQUEST => self.ui_request(),
             window::PANEL_ACTION => self.panel_action()?,
             // Only isolated automation accepts WM_COMMAND. A production action

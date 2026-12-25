@@ -15,6 +15,8 @@ const formats = [{ label: 'Codex', value: 'codex' }, { label: 'JSON', value: 'js
 const levels = [{ label: 'Выкл.', value: 'off' }, { label: 'Кратко', value: 'brief' }, { label: 'Подробно', value: 'detailed' }]
 const text = computed(() => connection(source.value, state.value?.executable ?? 'shift-mcp.exe'))
 const copied = ref('')
+const cpuTarget = ref(100)
+watch(() => state.value?.work_cpu_target, value => cpuTarget.value = value ?? 100, { immediate: true })
 const decisions = { allow: 'Разрешено', limit: 'Лимит', defer: 'Отложено' }
 watch(text, () => copied.value = '')
 
@@ -22,6 +24,12 @@ function save(delta: Partial<AgentSettings>) {
   const s = state.value
   if (s)
     void run({ kind: 'agents', settings: { enabled: s.enabled, log: s.log, ...delta } })
+}
+
+async function saveCpuTarget() {
+  if (cpuTarget.value !== state.value?.work_cpu_target)
+    await run({ kind: 'work_cpu', target: cpuTarget.value })
+  cpuTarget.value = state.value?.work_cpu_target ?? 100
 }
 
 function setLevel(log: unknown) {
@@ -84,6 +92,16 @@ async function copy() {
           Добавь правило в общие инструкции агента. Работает с подключённым сервером ShiftApp.
         </p>
       </details>
+    </section>
+    <section v-if="state.work_cpu_target !== undefined" class="surface">
+      <label for="work-cpu-target" class="row spread cpu-label">
+        Потолок CPU для заявок в «Работе» <output for="work-cpu-target">{{ cpuTarget }}%</output>
+      </label>
+      <input
+        id="work-cpu-target" v-model.number="cpuTarget" type="range" min="70" max="100" step="1"
+        :disabled="busy || game" :aria-valuetext="cpuTarget + '%'" @change="saveCpuTarget"
+      >
+      <p>Если компьютер подлагивает, отметь это в окне аварийного сброса. Потолок снизится на 3 пункта за эпизод.</p>
     </section>
     <section v-if="state.enabled" class="surface tasks">
       <div class="row spread">
@@ -157,6 +175,9 @@ summary { cursor:pointer; font-weight:550; list-style:none; width:fit-content }
 details:not([open]) summary svg { transform:rotate(-90deg) }
 .setup { margin-top:16px; flex-wrap:wrap }
 pre { user-select:text; white-space:pre-wrap; overflow-wrap:anywhere; background:var(--soft); padding:13px; line-height:1.55; font-size:13px; border-radius:var(--wl-radius-sm) }
+.cpu-label { font-weight:600 }
+.cpu-label output { font-variant-numeric:tabular-nums }
+#work-cpu-target { width:100%; margin-top:12px; accent-color:var(--wl-text-accent) }
 .idle { margin:18px 0 5px }
 .job { display:grid; align-items:center; grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) minmax(90px,auto); gap:14px; margin-top:14px; padding-top:14px; border-top:1px solid var(--line); overflow-wrap:anywhere }
 .job b { font-weight:600 }

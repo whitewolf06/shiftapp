@@ -34,8 +34,15 @@ pub(crate) fn capture(h: windows::Win32::Foundation::HWND, done: impl FnOnce(i32
     done(width, height, bitmap.pixels().unwrap());
 }
 pub const CLOSE: [i32; 4] = [424, 16, 32, 32];
-pub const SECONDARY: [i32; 4] = [22, 232, 192, 38];
-pub const PRIMARY: [i32; 4] = [224, 232, 226, 38];
+pub const FEEDBACK: [i32; 4] = [164, 232, 144, 38];
+pub const FEEDBACK_LABEL: &str = "Есть подлагивания";
+pub fn buttons(feedback: bool) -> [[i32; 4]; 2] {
+    if feedback {
+        [[22, 232, 134, 38], [316, 232, 134, 38]]
+    } else {
+        [[22, 232, 192, 38], [224, 232, 226, 38]]
+    }
+}
 const STRIP: i32 = 44;
 
 pub struct Card {
@@ -47,12 +54,14 @@ pub struct Card {
     pub metrics: [String; 4],
     pub signals: [bool; 4],
     pub primary: &'static str,
+    pub feedback: bool,
     pub secondary: &'static str,
 }
 
 pub struct Artwork {
     frame: Dib,
     dpi: u32,
+    pub feedback: bool,
 }
 pub fn px(dpi: u32, value: i32) -> i32 {
     (value * dpi as i32 + 48) / 96
@@ -80,7 +89,11 @@ impl Artwork {
             |canvas| scene.paint(canvas),
             |text| scene.labels(text),
         )?;
-        Some(Self { frame, dpi })
+        Some(Self {
+            frame,
+            dpi,
+            feedback: card.feedback,
+        })
     }
 
     pub fn copy(&self, dc: HDC, rect: [i32; 4], state: i32) -> bool {
@@ -166,21 +179,32 @@ impl Scene<'_> {
         let hot = (h + 2 * STRIP + 2) as f32;
         c.rect([424., hot, 32., 32.], 8., p.hover);
         icon(c, Glyph::Close, [440., hot + 16.], p.text);
+        let [secondary, primary] = buttons(self.card.feedback);
         for state in 0..3 {
             let strip = (h + (state - 1) * STRIP + 2) as f32;
             let y = if state == 0 {
-                SECONDARY[1] as f32
+                secondary[1] as f32
             } else {
                 strip
             };
+            let background = [p.panel, p.hover, p.bg][state as usize];
+            let border = if state == 0 { p.border } else { self.mode };
             c.panel(
-                [22., y, 192., 38.],
+                [secondary[0] as f32, y, secondary[2] as f32, 38.],
                 9.,
-                if state == 0 { p.border } else { self.mode },
-                [p.panel, p.hover, p.bg][state as usize],
+                border,
+                background,
             );
+            if self.card.feedback {
+                c.panel(
+                    [FEEDBACK[0] as f32, y, FEEDBACK[2] as f32, 38.],
+                    9.,
+                    border,
+                    background,
+                );
+            }
             c.rect(
-                [224., y, 226., 38.],
+                [primary[0] as f32, y, primary[2] as f32, 38.],
                 9.,
                 match state {
                     1 => mix(self.mode, p.text, 0.14),
@@ -224,9 +248,14 @@ impl Scene<'_> {
                 Numeric,
             )?;
         }
+        let [secondary, primary] = buttons(v.feedback);
         for y in [232, SIZE[1] + 2, SIZE[1] + STRIP + 2] {
-            t.center(v.secondary, [26, 210, y + 19], p.text)?;
-            t.center(v.primary, [228, 446, y + 19], p.bg)?;
+            let span = |[x, _, w, _]: [i32; 4]| [x + 4, x + w - 4, y + 19];
+            t.center(v.secondary, span(secondary), p.text)?;
+            t.center(v.primary, span(primary), p.bg)?;
+            if v.feedback {
+                t.center(FEEDBACK_LABEL, span(FEEDBACK), p.text)?;
+            }
         }
         Some(())
     }

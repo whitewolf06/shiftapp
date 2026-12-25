@@ -154,7 +154,7 @@ export async function refresh() {
 // Do not overwrite a confirmed mode change with an older polling response.
 let version = 0
 
-type Action = 'work' | 'game' | 'choose' | 'theme' | 'resume' | Settings | PolicyAction | ApplicationAction | DiagnosticAction | { kind: 'docker', items: DockerItem[] } | { kind: 'agents', settings: AgentSettings } | ProtectionAction
+type Action = 'work' | 'game' | 'choose' | 'theme' | 'resume' | Settings | PolicyAction | ApplicationAction | DiagnosticAction | { kind: 'docker', items: DockerItem[] } | { kind: 'agents', settings: AgentSettings } | { kind: 'work_cpu', target: number } | ProtectionAction
 
 export async function run(kind: Action) {
   if (busy.value || (kind === 'choose' && (locked.value || missing.value)) || (typeof kind === 'object' && game.value && !['agents', 'protection', 'relieve', 'releaseload'].includes(kind.kind)))

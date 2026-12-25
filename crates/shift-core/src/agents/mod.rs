@@ -2,7 +2,7 @@
 mod budget;
 pub mod channel;
 pub mod managed;
-pub use budget::{Budget, Load};
+pub use budget::{Budget, Load, WORK_CPU_MAX, WORK_CPU_MIN};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]

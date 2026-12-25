@@ -68,6 +68,11 @@ const ACCEPT: i32 = 31;
 const DECLINE: i32 = 33;
 const RELEASE: i32 = 32;
 const CLOSE: i32 = 2;
+const REPORT_LAG: i32 = 34;
+
+fn can_report(row: &Incident) -> bool {
+    row.cause == Cause::Manual && !row.game
+}
 
 #[derive(Default)]
 pub(crate) struct Dialogs {
@@ -107,6 +112,13 @@ impl Dialogs {
                 });
                 if !ask && choice == Some(ACCEPT) {
                     window::notify(address, window::SHOW_DIAGNOSTICS);
+                } else if choice == Some(REPORT_LAG) && can_report(&event) {
+                    window::notify_value(
+                        address,
+                        window::WORK_LAG,
+                        id as u32 as usize,
+                        (id >> 32) as isize,
+                    );
                 } else if apply_choice(&view, &event, choice) {
                     window::notify(address, window::GUARD_SAVE);
                 }
@@ -227,7 +239,15 @@ fn display(
         let window = light
             .filter(|_| !crate::popup::high_contrast())
             .and_then(|light| skin::create(instance, row, light, &body))
-            .or_else(|| basic::create(instance, &body, ask, row.cause == Cause::Manual))?;
+            .or_else(|| {
+                basic::create(
+                    instance,
+                    &body,
+                    ask,
+                    row.cause == Cause::Manual,
+                    can_report(row),
+                )
+            })?;
         let h = window.0;
         if !current() {
             return None;

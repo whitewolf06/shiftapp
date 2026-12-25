@@ -73,6 +73,11 @@ impl Guard {
     pub fn disk(&self) -> Option<(Instant, Disk)> {
         Some((self.measured?, self.sample.disk?))
     }
+    pub fn is_work_reset(&self, id: u64) -> bool {
+        self.rows
+            .iter()
+            .any(|row| row.at_ms == id && !row.game && row.cause == Cause::Manual)
+    }
     pub fn stage(&self) -> Option<Stage> {
         self.detector
             .active

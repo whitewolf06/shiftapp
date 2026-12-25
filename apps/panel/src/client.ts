@@ -161,6 +161,7 @@ type Request =
   | { kind: 'trace', at_ms: number }
   | ApplicationAction
   | { kind: 'agents', settings: AgentSettings }
+  | { kind: 'work_cpu', target: number }
   | Settings | PolicyAction
   | { kind: 'pickgame' }
   | { kind: 'history', file: string | null, at: number | null, wide: boolean }

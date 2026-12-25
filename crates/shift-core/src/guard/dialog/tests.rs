@@ -108,6 +108,26 @@ fn missing_sensors_and_failed_groups_are_explicit() {
 }
 
 #[test]
+fn work_feedback_is_selectable_and_leaves_the_emergency_limit_active() {
+    let view = Dashboard::default();
+    view.reset_load();
+    let row = view.guard_events().pop_front().unwrap();
+    let event = row.clone();
+    let choice = thread::spawn(move || {
+        CLICK.set(Some(REPORT_LAG));
+        dialog(&event, Some(false), || true)
+    })
+    .join()
+    .unwrap();
+    assert_eq!(choice, Some(REPORT_LAG));
+    assert!(view.can_report_work_lag(row.at_ms));
+    assert!(!apply_choice(&view, &row, choice));
+    assert_eq!(view.active_incident(), Some((row.at_ms, Stage::Limited)));
+    let game = Incident { game: true, ..row };
+    assert!(!can_report(&game));
+}
+
+#[test]
 fn manual_cancel_from_real_dialog_ends_the_episode_and_unblocks_admission() {
     for light in [None, Some(false), Some(true)] {
         for id in [RELEASE, ESCAPE_KEY, WINDOW_CLOSE, CLOSE] {

@@ -78,6 +78,7 @@ pub(super) fn describe(row: &Incident, light: bool) -> Card {
         } else {
             "Диагностика"
         },
+        feedback: super::can_report(row),
         secondary: if ask {
             "Не сейчас"
         } else if row.cause == super::Cause::Manual {

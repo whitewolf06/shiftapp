@@ -21,6 +21,7 @@ pub const PROBE: u32 = WM_APP + 9;
 pub const SHOW_DIAGNOSTICS: u32 = WM_APP + 10;
 pub const GUARD_SAVE: u32 = WM_APP + 11;
 pub const SUSPEND: u32 = WM_APP + 12;
+pub const WORK_LAG: u32 = WM_APP + 13;
 static TASKBAR: AtomicU32 = AtomicU32::new(0);
 
 unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
@@ -129,8 +130,20 @@ pub fn wake(address: isize) -> bool {
 }
 
 pub fn notify(address: isize, message: u32) -> bool {
-    // SAFETY: worker only posts a signal. No pointers are transferred.
-    unsafe { PostMessageW(Some(HWND(address as *mut _)), message, WPARAM(0), LPARAM(0)).is_ok() }
+    notify_value(address, message, 0, 0)
+}
+
+pub fn notify_value(address: isize, message: u32, low: usize, high: isize) -> bool {
+    // SAFETY: only an integer is transferred to the window thread.
+    unsafe {
+        PostMessageW(
+            Some(HWND(address as *mut _)),
+            message,
+            WPARAM(low),
+            LPARAM(high),
+        )
+        .is_ok()
+    }
 }
 
 pub fn error(text: &str) {

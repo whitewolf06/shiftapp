@@ -7,6 +7,7 @@ pub(crate) use policies::{Policies, Rule, Scope};
 mod startup;
 pub(crate) use automation::Rules;
 mod settings;
+mod work_cpu;
 use crate::approval::Approval;
 use crate::config::Config;
 use crate::docker;
@@ -20,6 +21,8 @@ use std::{collections::BTreeSet, path::PathBuf};
 pub enum Action {
     Applications(Vec<crate::targets::apps::Rule>),
     Agents(shift_core::agents::Settings),
+    WorkCpu(u32),
+    ReportWorkLag(u64),
     Protection(crate::guard::Settings),
     Configure(Rules),
     Policy(Scope, Rule),
@@ -62,6 +65,7 @@ pub struct Session {
     apps: apps::Manager,
     game_since: Option<String>,
     agents: crate::agent_hub::Hub,
+    work_cpu: work_cpu::Policy,
     auto: automation::Auto,
     dir: PathBuf,
     load_settings: bool,
@@ -83,6 +87,7 @@ impl Session {
             apps: apps::Manager::new(&config.dir, config.test),
             game_since: None,
             agents: Default::default(),
+            work_cpu: Default::default(),
             auto: automation::Auto::open(&config.dir, config.test),
             dir: config.dir.clone(),
             load_settings: config.pid.is_none() && config.project.is_none(),
@@ -112,11 +117,15 @@ impl Session {
             }
             Ok(())
         });
+        let work_cpu = session.load_work_cpu();
         let agents = settings::load(&config.dir, "agents-v1.json")
             .and_then(|saved| session.agents.configure(&config.dir, saved));
         let protection = settings::load(&config.dir, "protection-v1.json")
             .map(|cfg| session.agents.view.configure_guard(cfg));
-        let state = session.snapshot(join(join(result, agents), protection), false);
+        let state = session.snapshot(
+            join(join(join(result, agents), protection), work_cpu),
+            false,
+        );
         (session, state)
     }
 
@@ -213,6 +222,8 @@ impl Session {
                 Err("Для изменения подключения вернись в «Работу».".into())
             }
             Agents(cfg) => self.configure_agents(cfg),
+            WorkCpu(target) => self.set_work_cpu(target),
+            ReportWorkLag(id) => self.report_work_lag(id),
             Protection(cfg) => settings::store(&self.dir, "protection-v1.json", &cfg)
                 .map(|()| self.agents.view.configure_guard(cfg)),
             Applications(_) | Policy(..) | Configure(_) | Resume | Choose(_) | Docker(_)

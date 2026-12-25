@@ -1,6 +1,6 @@
 //! Native buttons retain their names, tab order and click handling. Only their
 //! paint is customized. Each short-lived dialog owns one thread and one image.
-use super::{ACCEPT, CLOSE, Incident, Owned, RELEASE};
+use super::{ACCEPT, CLOSE, Incident, Owned, RELEASE, REPORT_LAG};
 use crate::popup::{
     layout,
     relief::{self, Artwork, px},
@@ -61,7 +61,8 @@ pub(super) fn create(
             return None;
         }
         let scale = |n| px(p.dpi, n);
-        for (id, label, [x, y, w, hgt]) in [
+        let [secondary, primary] = relief::buttons(card.feedback);
+        let buttons = [
             (
                 CLOSE,
                 if row.cause == super::Cause::Manual {
@@ -78,10 +79,15 @@ pub(super) fn create(
                     RELEASE
                 },
                 card.secondary,
-                relief::SECONDARY,
+                secondary,
             ),
-            (ACCEPT, card.primary, relief::PRIMARY),
-        ] {
+            (REPORT_LAG, relief::FEEDBACK_LABEL, relief::FEEDBACK),
+            (ACCEPT, card.primary, primary),
+        ];
+        for (id, label, [x, y, w, hgt]) in buttons {
+            if id == REPORT_LAG && !card.feedback {
+                continue;
+            }
             let button = CreateWindowExW(
                 WINDOW_EX_STYLE::default(),
                 w!("BUTTON"),
@@ -165,10 +171,14 @@ pub(super) unsafe fn dispatch(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> Option
                 );
             }
             WM_DRAWITEM if l.0 != 0 => {
+                let feedback =
+                    IMAGE.with_borrow(|img| img.as_ref().is_some_and(|art| art.feedback));
+                let [secondary, primary] = relief::buttons(feedback);
                 let rect = match w.0 as i32 {
                     CLOSE => relief::CLOSE,
-                    ACCEPT => relief::PRIMARY,
-                    RELEASE | super::DECLINE => relief::SECONDARY,
+                    ACCEPT => primary,
+                    RELEASE | super::DECLINE => secondary,
+                    REPORT_LAG if feedback => relief::FEEDBACK,
                     _ => return None,
                 };
                 let item = &*(l.0 as *const DRAWITEMSTRUCT);
