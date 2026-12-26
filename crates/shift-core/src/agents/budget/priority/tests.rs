@@ -88,6 +88,28 @@ fn priority_waits_for_memory_then_runs_in_fifo_order_once() {
 }
 
 #[test]
+fn priority_results_use_completion_order_and_disconnect_is_not_a_cancellation() {
+    let now = Instant::now();
+    let mut budget = Budget::default();
+    let (first, _a) = enqueue(&mut budget, "first", Operation::Test, now);
+    let (_second, _b) = queue(&mut budget, "second", now);
+    budget.tick_priority(load(10, 8192), now);
+    budget.claim_priority(&first).unwrap();
+    let id = budget.priority[1].id.clone();
+    assert!(budget.cancel_priority(&id));
+    budget.complete_priority(&first, true).unwrap();
+    assert_eq!(budget.priority_rows()[0]["job"], "first");
+    assert!(budget.take_queue_result().unwrap().contains("second"));
+    assert!(budget.take_queue_result().unwrap().contains("first"));
+    let (third, _c) = enqueue(&mut budget, "third", Operation::Test, now);
+    budget.tick_priority(load(10, 8192), now);
+    budget.claim_priority(&third).unwrap();
+    budget.clear();
+    assert_eq!(budget.priority_rows()[0]["reason"], "detached");
+    assert!(budget.take_queue_result().is_none());
+}
+
+#[test]
 fn priority_test_expires_once_and_releases_the_reservation() {
     let now = Instant::now();
     let mut budget = Budget::default();

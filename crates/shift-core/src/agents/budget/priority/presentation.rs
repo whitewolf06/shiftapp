@@ -2,10 +2,10 @@ use super::*;
 
 impl Budget {
     pub fn priority_rows(&self) -> Vec<Value> {
-        self.priority
-            .iter()
-            .filter(|row| row.phase.live())
-            .chain(self.priority.iter().rev().filter(|row| !row.phase.live()))
+        // Stable sort keeps FIFO for live jobs. A later request may be cancelled first.
+        let mut rows: Vec<_> = self.priority.iter().collect();
+        rows.sort_by_key(|row| row.finished.map(std::cmp::Reverse));
+        rows.into_iter()
             .map(|row| {
                 let task = &row.task;
                 let (managed, limited) = if row.phase == Phase::Running {
@@ -29,7 +29,11 @@ impl Budget {
     }
 
     pub fn take_queue_result(&mut self) -> Option<String> {
-        let row = self.priority.iter_mut().find(|row| row.notice)?;
+        let row = self
+            .priority
+            .iter_mut()
+            .filter(|row| row.notice)
+            .min_by_key(|row| row.finished)?;
         row.notice = false;
         let task = &row.task;
         let kind = if task.operation == Operation::Test {

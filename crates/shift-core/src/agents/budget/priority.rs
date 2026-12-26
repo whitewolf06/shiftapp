@@ -34,6 +34,7 @@ pub(super) struct QueuedJob {
     phase: Phase,
     reason: &'static str,
     enqueued: Instant,
+    finished: Option<Instant>,
     requested_at_ms: u64,
     notice: bool,
     runner: Option<(Signal, ProcessWatch)>,
@@ -79,7 +80,12 @@ impl Budget {
         let process = ProcessWatch::open(pid).map_err(|_| "priority_runner_unavailable")?;
         let id = channel::identifier().map_err(|_| "priority_id_unavailable")?;
         if self.priority.len() >= MAX_ROWS
-            && let Some(oldest) = self.priority.iter().position(|row| !row.phase.live())
+            && let Some((oldest, _)) = self
+                .priority
+                .iter()
+                .enumerate()
+                .filter(|(_, row)| !row.phase.live())
+                .min_by_key(|(_, row)| row.finished)
         {
             self.priority.remove(oldest);
         }
@@ -94,6 +100,7 @@ impl Budget {
                 "unavailable"
             },
             enqueued: now,
+            finished: None,
             requested_at_ms: requested_at_ms(),
             notice: false,
             runner: Some((signal, process)),
@@ -254,7 +261,10 @@ impl Budget {
 
     pub(super) fn clear_priority(&mut self) {
         for index in 0..self.priority.len() {
-            if self.priority[index].phase.live() {
+            if self.priority[index].phase == Phase::Running {
+                // Disabling the integration cannot stop a command that already started.
+                self.finish_priority(index, Phase::Failed, "detached");
+            } else if self.priority[index].phase.pending() {
                 self.finish_priority(index, Phase::Cancelled, "disabled");
             }
         }
@@ -264,8 +274,9 @@ impl Budget {
         let row = &mut self.priority[index];
         self.entries.retain(|entry| entry.owner != row.owner);
         row.phase = phase;
+        row.finished = Some(Instant::now());
         row.reason = reason;
-        if reason != "disabled" {
+        if !matches!(reason, "disabled" | "detached") {
             row.notice = true;
             if let Some(wake) = &self.queue_wake {
                 wake();
