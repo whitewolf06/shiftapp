@@ -18,7 +18,7 @@ export const reasons = {
   unavailable: 'Нет замера нагрузки',
   game: 'Включена «Игра»',
   fits: 'Ресурсов достаточно',
-  priority: 'Ожидает приоритетная сборка',
+  priority: 'Ждёт другая заявка из очереди',
 }
 
 export type LogLevel = 'off' | 'brief' | 'detailed'
@@ -41,21 +41,33 @@ export interface AgentJob {
   ram_mib: number
   lease_seconds: number
 }
-const buildPhases = ['waiting', 'ready', 'running', 'done', 'failed', 'cancelled', 'expired'] as const
-export interface PriorityBuild {
+const phases = ['waiting', 'ready', 'running', 'done', 'failed', 'cancelled', 'expired'] as const
+export interface PriorityJob {
   id: string
   project: string
   job: string
-  phase: typeof buildPhases[number]
+  phase: typeof phases[number]
   reason: string
+  // First queue versions only returned build metadata.
+  operation?: 'build' | 'test'
+  requested_at_ms?: number
+  managed?: boolean
+  limited?: boolean
+  workers?: number
+  ram_mib?: number
 }
-function validPriorityBuild(row: PriorityBuild) {
+function validPriorityJob(row: PriorityJob) {
   return !!row && typeof row === 'object' && typeof row.id === 'string' && /^[0-9a-f]{32}$/.test(row.id)
     && [row.project, row.job, row.reason].every(s => typeof s === 'string' && s.length > 0 && s.length <= 64)
-    && buildPhases.includes(row.phase)
+    && phases.includes(row.phase)
+    && (row.operation === undefined || row.operation === 'build' || row.operation === 'test')
+    && (row.requested_at_ms === undefined || timestamp(row.requested_at_ms))
+    && [row.managed, row.limited].every(v => v === undefined || typeof v === 'boolean')
+    && (row.workers === undefined || (Number.isSafeInteger(row.workers) && row.workers >= 1 && row.workers <= 256))
+    && (row.ram_mib === undefined || (Number.isSafeInteger(row.ram_mib) && row.ram_mib >= 1 && row.ram_mib <= 1048576))
 }
 export interface AgentState extends AgentSettings {
-  priority?: PriorityBuild[]
+  priority?: PriorityJob[]
   work_cpu_target?: number
   guard?: Guard
   log_error: boolean
@@ -68,7 +80,7 @@ export function validAgents(x: unknown): x is AgentState {
   const s = x as Partial<AgentState>
   return typeof s.enabled === 'boolean' && typeof s.log_error === 'boolean'
     && (s.work_cpu_target === undefined || (Number.isInteger(s.work_cpu_target) && s.work_cpu_target >= 70 && s.work_cpu_target <= 100))
-    && (s.priority === undefined || (Array.isArray(s.priority) && s.priority.length <= 16 && s.priority.every(validPriorityBuild)))
+    && (s.priority === undefined || (Array.isArray(s.priority) && s.priority.length <= 16 && s.priority.every(validPriorityJob)))
     && (s.guard === undefined || validGuard(s.guard))
     && (s.executable === null || typeof s.executable === 'string')
     && (s.log === 'off' || s.log === 'brief' || s.log === 'detailed')
@@ -85,7 +97,7 @@ export function validAgents(x: unknown): x is AgentState {
 
 export function connection(format: string, command: string) {
   if (format === 'rule')
-    return 'Перед тяжёлой сборкой, тестами или запуском Docker используй ShiftApp. Если скилла shiftapp ещё нет, получи его через get_skill и установи один раз для всех проектов. Сразу вызывай request_resources. При limit соблюдай число воркеров, при defer отложи запуск. Если получен ticket, запускай сборку или тест один раз через runner --run <ticket> -- <программа> <аргументы>. При отказе не обходи защиту. Всегда вызывай release_resources после завершения. При правках кода запросы не нужны. Не опрашивай сервер в цикле.'
+    return 'Если скилла shiftapp нет, установи один раз через get_skill. Тяжёлые запуски согласуй со мной. Для согласованной очереди используй локальный --queue-test или --queue-build без отдельного резерва. В фоне --queue-test --background подтверждает только приём заявки. В остальных случаях вызови request_resources один раз. При defer отложи работу. С ticket запускай через runner --run, соблюдай лимит и освободи резерв через release_resources после завершения. Не опрашивай MCP в цикле.'
   if (format === 'codex')
     return ['[mcp_servers.shiftapp]', `command = ${JSON.stringify(command)}`, 'args = ["--ensure-skill"]'].join('\n')
   return JSON.stringify({ mcpServers: { shiftapp: { command, args: [] } } }, null, 2)

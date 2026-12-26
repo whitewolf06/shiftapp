@@ -22,12 +22,57 @@ export async function checkAgents(page, capture) {
       { agent: 'Claude', project: 'catalog', job: 'api', operation: 'docker_start', reason: 'ram', decision: 'defer', workers: 0, ram_mib: 3072, lease_seconds: 0, requested_at_ms: new Date(2026, 11, 25, 0, 2, 3).getTime() },
     ]
   })
-  await expect(page.getByText('Отложено', { exact: true })).toBeVisible()
-  await expect(page.getByText('Лимит', { exact: true })).toBeVisible()
+  const requests = page.getByRole('region', { name: 'Заявки агентов' })
+  await expect(requests.getByText('Разрешено', { exact: true })).toBeVisible()
+  await expect(requests.getByText(/Лимит ·/)).toBeVisible()
+  await expect(requests.getByText('catalog')).toHaveCount(0)
+  await requests.locator('summary', { hasText: 'История отсрочек' }).click()
+  await expect(requests.getByText('Отложено', { exact: true })).toBeVisible()
   await expect(page.locator('.job time')).toHaveText([/24\.12.*23:59:58/, /25\.12.*00:02:03/])
+  await requests.locator('summary', { hasText: 'История отсрочек' }).click()
+  await page.evaluate(() => {
+    const agents = window.fixture.state.agents
+    agents.priority = [
+      { id: 'a'.repeat(32), operation: 'test', project: 'payments', job: 'integration', phase: 'waiting', reason: 'ram', workers: 2, ram_mib: 4096, requested_at_ms: Date.now() },
+      { id: 'b'.repeat(32), operation: 'build', project: 'desktop', job: 'bundle', phase: 'done', reason: 'done', requested_at_ms: Date.now() - 60000 },
+    ]
+    agents.rows.push({ ...agents.rows[0], decision: 'allow', managed: true, project: 'service', operation: 'build', job: 'check-api', reason: 'fits', requested_at_ms: Date.now() - 30000 })
+  })
+  await expect(requests.getByText('Выполняется', { exact: true })).toBeVisible()
   await capture('agents')
+  await requests.getByText('Поток', { exact: true }).click()
+  await expect(requests.locator('[data-stage=waiting]')).toContainText('payments')
+  await expect(requests.locator('[data-stage=ready]')).toContainText('storefront')
+  await expect(requests.locator('[data-stage=running]')).toContainText('service')
+  await expect(requests.getByText('Успешно')).toBeVisible()
+  await capture('agents-flow')
+  const viewport = page.viewportSize()
+  await page.setViewportSize({ width: 820, height: 540 })
+  await capture('agents-flow-narrow')
+  await page.evaluate(() => {
+    const agents = window.fixture.state.agents
+    agents.rows[0].managed = true
+    Object.assign(agents.priority[0], { phase: 'ready', reason: 'fits' })
+  })
+  await expect(requests.locator('[data-stage=ready]')).toContainText('payments')
+  await expect(requests.locator('[data-stage=running]')).toContainText('storefront')
+  await expect(requests.getByRole('button', { name: /Отменить заявку payments/ })).toBeEnabled()
+  await page.evaluate(() => {
+    Object.assign(window.fixture.state.agents.priority[0], { phase: 'waiting', reason: 'game' })
+  })
+  await expect(requests.locator('[data-stage=waiting]')).toContainText('Включена «Игра»')
+  await page.setViewportSize(viewport)
+  await page.getByTestId('overview').click()
+  await page.getByTestId('agents').click()
+  await expect(requests.locator('[data-stage=waiting]')).toContainText('payments')
+  await requests.getByRole('button', { name: /Отменить заявку payments/ }).click()
+  await expect(requests.getByText('Отменено', { exact: true })).toBeVisible()
+  await expect(requests.locator('[data-stage=waiting] .job')).toHaveCount(0)
+  await requests.getByText('Список', { exact: true }).click()
   await page.evaluate(() => {
     const state = window.fixture.state.agents
+    state.rows.pop()
+    state.priority = []
     const sample = { cpu: 83, free_mib: 5180, disk: { busy: 99, read_ms: 74, write_ms: 54, queue: 3.8 } }
     const incident = { at_ms: new Date(2026, 11, 22, 18, 32, 10).getTime(), game: false, cause: 'combined', outcome: 'active', end_ms: null, limited: 1, failed: 0, sample }
     window.fixture.normalGuard = state.guard
@@ -43,6 +88,7 @@ export async function checkAgents(page, capture) {
   await expect(guard).toContainText('До 5% CPU на группу')
   await expect(guard).toContainText('74 мс')
   await expect(page.getByText('Временно ограничен CPU')).toBeVisible()
+  await expect(requests.getByText('Выполняется', { exact: true })).toBeVisible()
   await guard.locator('summary').click()
   await expect(guard.locator('article')).toContainText('Групп с лимитом CPU на пике · 1')
   await guard.getByRole('button', { name: /Замеры до и после/ }).click()

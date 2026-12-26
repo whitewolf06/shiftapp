@@ -227,6 +227,12 @@ export function installTestClient(version) {
           Object.assign(state.automation, request.rules)
         if (kind === 'agents')
           Object.assign(state.agents, request.settings)
+        if (kind === 'cancel_priority') {
+          const row = state.agents.priority.find(r => r.id === request.id && ['waiting', 'ready'].includes(r.phase))
+          if (!row)
+            throw new Error('Unknown queue item')
+          Object.assign(row, { phase: 'cancelled', reason: 'cancelled' })
+        }
         if (kind === 'protection')
           Object.assign(state.agents.guard, { settings: request.settings, key_registered: request.settings.hotkey })
         if (kind === 'relieve')
