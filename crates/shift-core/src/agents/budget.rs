@@ -1,5 +1,7 @@
+mod priority;
 use super::{Command, Job, Operation, Packet, label};
 use super::{channel, managed::Group};
+use priority::QueuedBuild;
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -24,6 +26,7 @@ pub struct Budget {
     work_cpu_target: u32,
     pressure: bool,
     entries: Vec<Entry>,
+    priority: Vec<QueuedBuild>,
 }
 
 struct Entry {
@@ -36,6 +39,7 @@ struct Entry {
     reason: &'static str,
     requested_at_ms: u64,
     until: Instant,
+    priority: bool,
 }
 
 impl Entry {
@@ -60,6 +64,7 @@ impl Default for Budget {
             work_cpu_target: WORK_CPU_MAX,
             pressure: false,
             entries: Vec::new(),
+            priority: Vec::new(),
         }
     }
 }
@@ -74,6 +79,7 @@ impl Budget {
     }
 
     pub fn clear(&mut self) {
+        self.clear_priority();
         self.entries.clear();
     }
 
@@ -121,7 +127,7 @@ impl Budget {
     pub fn rows(&self, now: Instant) -> Vec<Value> {
         self.entries
             .iter()
-            .filter(|e| e.until > now)
+            .filter(|e| e.until > now && !e.priority)
             .map(|e| {
                 let mut row = e.response(now);
                 row["project"] = json!(e.task.project);
@@ -146,11 +152,19 @@ impl Budget {
         if !label(&packet.owner) || !label(&packet.agent) {
             return Err("invalid_label");
         }
+        self.tick_priority(load, now);
         self.entries.retain(|e| e.until > now);
         let mut answer = match &packet.command {
             Command::Status => json!({"load":load}),
             Command::Awake { .. } => return Err("unsupported"),
             Command::Bind { ticket } => self.bind(ticket)?,
+            Command::QueueBuild { task, pid } => {
+                let result = self.enqueue(packet, task, *pid, now)?;
+                self.tick_priority(load, now);
+                result
+            }
+            Command::ClaimBuild => self.claim_priority(&packet.owner)?,
+            Command::FinishBuild { success } => self.complete_priority(&packet.owner, *success)?,
             Command::Release { job } => {
                 if !label(job) {
                     return Err("invalid_job");
@@ -158,7 +172,7 @@ impl Budget {
                 let entry = self
                     .entries
                     .iter()
-                    .position(|e| e.owner == packet.owner && e.task.job == *job)
+                    .position(|e| !e.priority && e.owner == packet.owner && e.task.job == *job)
                     .map(|i| self.entries.remove(i));
                 let cap = entry
                     .as_ref()
@@ -258,6 +272,8 @@ impl Budget {
             (0, "overload")
         } else if self.game && task.operation != Operation::Check {
             (0, "game")
+        } else if self.priority_pending() && task.operation != Operation::Check {
+            (0, "priority")
         } else if active >= MAX_ACTIVE {
             (0, "capacity")
         } else if let Some(reading) = load {
@@ -284,6 +300,7 @@ impl Budget {
                 .unwrap_or_default()
                 .as_millis() as u64,
             until: now + if workers > 0 { LEASE } else { WAITING },
+            priority: false,
         };
         let result = row.response(now);
         self.entries.push(row);

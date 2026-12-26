@@ -97,11 +97,30 @@ impl Dashboard {
         self.lock().guard.disk()
     }
 
+    pub fn cancel_priority(&self, id: &str) -> bool {
+        self.lock().budget.cancel_priority(id)
+    }
     pub fn guard_update(&self, sample: Sample, now: u64) -> bool {
         let mut live = self.lock();
         live.awake.tick();
+        let enabled = live.settings.enabled;
         let Live { guard, budget, .. } = &mut *live;
-        guard.update(sample, budget, now)
+        let changed = guard.update(sample, budget, now);
+        if enabled && budget.has_live_priority() {
+            let load = sample
+                .cpu
+                .zip(sample.free_mib)
+                .and_then(|(cpu_percent, free_mib)| {
+                    let cores = std::thread::available_parallelism().ok()?.get() as u32;
+                    Some(Load {
+                        cpu_percent,
+                        free_mib,
+                        cores,
+                    })
+                });
+            budget.tick_priority(load, Instant::now());
+        }
+        changed
     }
     pub fn guard_restore(&self, rows: Events) {
         let mut live = self.lock();
@@ -138,6 +157,7 @@ impl Dashboard {
             .map(|f| f.with_file_name("shift-mcp.exe"));
         json!({"enabled":live.settings.enabled,"log":live.settings.log,
             "log_error":live.error,"work_cpu_target":live.budget.work_cpu_target(),"rows":live.budget.rows(Instant::now()),
+            "priority":live.budget.priority_rows(),
             "guard":live.guard.snapshot(32), "executable":exe})
     }
 }
@@ -221,7 +241,10 @@ impl Worker {
                 Err(error) => json!({"error":error}),
             };
         }
-        let load = if matches!(p.command, Command::Release { .. } | Command::Bind { .. }) {
+        let load = if matches!(
+            p.command,
+            Command::Release { .. } | Command::Bind { .. } | Command::FinishBuild { .. }
+        ) {
             None
         } else {
             self.load()

@@ -4,7 +4,7 @@ use shift_core::agents::{Command, Packet, channel, label};
 use std::path::PathBuf;
 
 const VERSION: &str = "2025-11-25";
-const INSTRUCTIONS: &str = "Use shiftapp before heavy local work. Check for a user-wide shiftapp skill locally. Only if absent, use get_skill once and install SKILL.md with the client's permission. No polling. One request_resources per bounded build/test/container start. On defer do not run. Respect worker limits. If issued a ticket, run the approved build/test locally once with the ShiftApp runner --run <ticket> -- <executable> <args>. Do not bypass a refused launch. Release on completion in the same session. Read/edit without calls.";
+const INSTRUCTIONS: &str = "Use shiftapp before heavy local work. Check for a user-wide shiftapp skill locally. Only if absent, use get_skill once and install SKILL.md with the client's permission. No polling. For an explicitly prioritized build use the local --queue-build runner once and skip request_resources for that build. See the bundled skill for arguments. Otherwise use one request_resources per bounded build/test/container start. On defer do not run. Respect worker limits. If issued a ticket, run the approved build/test locally once with the ShiftApp runner --run <ticket> -- <executable> <args>. Do not bypass a refused launch. Release on completion in the same session. Read/edit without calls.";
 
 pub struct Session {
     owner: String,

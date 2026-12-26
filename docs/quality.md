@@ -11,6 +11,7 @@
 | Пробелы в изменениях и индексе | `git diff --check`, `git diff --cached --check` | Корень | — |
 | Формат и анализ Rust | `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets --locked -- -D warnings` | Корень | Доступны |
 | Тесты ядра и адаптеров | `cargo test --workspace --locked` | Корень | Нужны Node.js в PATH и локальные TCP-соединения IPv4 и IPv6 |
+| Приоритетная сборка ожидает локальный сигнал и отменяется до старта | `cargo test -p shift-core --lib --test agents priority_` | Корень | Временный канал и одноразовая команда без доступа к запущенной копии. |
 | Заявка MCP с закрытой панелью, оба режима, запуск через обёртку, чтение журнала и простой | `./scripts/smoke-agents.ps1` | Корень | PowerShell 7. Для разрешения в «Работе» нужен запас CPU и ОЗУ. Через `-Exe` укажи распакованное ядро, через `-ClientExe` можно проверить совместимость с предыдущим адаптером stdio. |
 | Список Docker, только чтение | `cargo test --locked -p shift-core docker::api::tests::probe_local_inventory -- --ignored --nocapture` | Корень | Локальный Docker Desktop, Linux Engine |
 | CPU и ОЗУ Docker и WSL | `cargo test --locked -p shift-core docker::stats::tests::probe_desktop_stats -- --ignored --nocapture` | Корень | Девять опросов только для чтения, запустить отдельно от сборки |

@@ -189,6 +189,14 @@ impl App {
             answer.send(Ok(self.ui_state()));
             return;
         }
+        if let Request::CancelPriority { ref id } = request {
+            if self.state.agents.cancel_priority(id) {
+                answer.send(Ok(self.ui_state()));
+            } else {
+                answer.send(Err("Заявка уже запущена или завершена.".into()));
+            }
+            return;
+        }
         if let Request::ReleaseLoad { at_ms } = request {
             if self.state.agents.release_load(at_ms) {
                 self.monitor.changed();
@@ -312,6 +320,7 @@ impl App {
                 return;
             }
             Request::Relieve
+            | Request::CancelPriority { .. }
             | Request::ReleaseLoad { .. }
             | Request::Trace { .. }
             | Request::Servers

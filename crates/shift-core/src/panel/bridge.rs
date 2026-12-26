@@ -45,6 +45,10 @@ pub enum Request {
     Applications {
         rules: Vec<crate::targets::apps::Rule>,
     },
+    #[serde(rename = "cancel_priority")]
+    CancelPriority {
+        id: String,
+    },
     #[serde(rename = "work_cpu")]
     WorkCpu {
         target: u32,

@@ -18,6 +18,7 @@ export const reasons = {
   unavailable: 'Нет замера нагрузки',
   game: 'Включена «Игра»',
   fits: 'Ресурсов достаточно',
+  priority: 'Ожидает приоритетная сборка',
 }
 
 export type LogLevel = 'off' | 'brief' | 'detailed'
@@ -40,7 +41,21 @@ export interface AgentJob {
   ram_mib: number
   lease_seconds: number
 }
+const buildPhases = ['waiting', 'ready', 'running', 'done', 'failed', 'cancelled', 'expired'] as const
+export interface PriorityBuild {
+  id: string
+  project: string
+  job: string
+  phase: typeof buildPhases[number]
+  reason: string
+}
+function validPriorityBuild(row: PriorityBuild) {
+  return !!row && typeof row === 'object' && typeof row.id === 'string' && /^[0-9a-f]{32}$/.test(row.id)
+    && [row.project, row.job, row.reason].every(s => typeof s === 'string' && s.length > 0 && s.length <= 64)
+    && buildPhases.includes(row.phase)
+}
 export interface AgentState extends AgentSettings {
+  priority?: PriorityBuild[]
   work_cpu_target?: number
   guard?: Guard
   log_error: boolean
@@ -53,6 +68,7 @@ export function validAgents(x: unknown): x is AgentState {
   const s = x as Partial<AgentState>
   return typeof s.enabled === 'boolean' && typeof s.log_error === 'boolean'
     && (s.work_cpu_target === undefined || (Number.isInteger(s.work_cpu_target) && s.work_cpu_target >= 70 && s.work_cpu_target <= 100))
+    && (s.priority === undefined || (Array.isArray(s.priority) && s.priority.length <= 16 && s.priority.every(validPriorityBuild)))
     && (s.guard === undefined || validGuard(s.guard))
     && (s.executable === null || typeof s.executable === 'string')
     && (s.log === 'off' || s.log === 'brief' || s.log === 'detailed')

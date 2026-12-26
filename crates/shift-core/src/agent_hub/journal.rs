@@ -15,7 +15,9 @@ pub(super) fn record(
     reply: &Value,
     load: Option<Load>,
 ) -> io::Result<()> {
-    if level == Level::Off || matches!(p.command, Command::Status | Command::Bind { .. }) {
+    if level == Level::Off
+        || !matches!(p.command, Command::Request { .. } | Command::Release { .. })
+    {
         return Ok(());
     }
     let mut entry = json!({"time_ms":SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis(),

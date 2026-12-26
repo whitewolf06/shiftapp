@@ -1,4 +1,6 @@
 //! Two independent, real MCP stdio clients. No installed app, games or working services involved.
+#[path = "agents/priority.rs"]
+mod priority;
 use serde_json::{Value, json};
 use shift_core::agents::{Budget, Load, channel};
 use std::{

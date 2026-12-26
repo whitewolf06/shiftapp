@@ -1,5 +1,6 @@
 //! Local MCP stdio adapter. Only JSON-RPC is written to stdout.
 mod protocol;
+mod queue;
 mod run;
 mod skill;
 use serde_json::json;
@@ -16,9 +17,11 @@ fn main() -> io::Result<()> {
     let mut only = false;
     let mut args = env::args_os().skip(1);
     let mut launch = None;
+    let mut queued = false;
     while let Some(arg) = args.next() {
         match arg.to_str() {
-            Some("--run") if !ensure => {
+            Some("--run" | "--queue-build") if !ensure => {
+                queued = arg == "--queue-build";
                 launch = Some(args.by_ref().collect::<Vec<_>>());
                 break;
             }
@@ -66,7 +69,12 @@ fn main() -> io::Result<()> {
         .or_else(|| env::var_os("LOCALAPPDATA").map(|d| PathBuf::from(d).join("ShiftApp")))
         .ok_or_else(|| io::Error::other("no data directory"))?;
     if let Some(args) = launch {
-        std::process::exit(run::launch(&dir, args)?);
+        let result = if queued {
+            queue::launch(&dir, args)?
+        } else {
+            run::launch(&dir, args)?
+        };
+        std::process::exit(result);
     }
     let mut session = protocol::Session::new(channel::identifier()?, dir);
     let mut input = io::stdin().lock();

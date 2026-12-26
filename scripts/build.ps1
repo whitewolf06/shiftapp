@@ -1,12 +1,19 @@
 #requires -Version 7.0
 [CmdletBinding()]
-param([switch]$Offline, [switch]$PackageOnly, [switch]$SideBySide, [switch]$Public)
+param([switch]$Offline, [switch]$PackageOnly, [switch]$SideBySide, [switch]$Public,
+    [string]$OutputRoot, [string]$ExpectedCommit, [switch]$SkipArchive)
 Set-StrictMode -Version Latest
 $ErrorActionPreference='Stop'
 $root=Split-Path -Parent $PSScriptRoot
 $oldFlags=$env:CARGO_ENCODED_RUSTFLAGS
 Push-Location -LiteralPath $root
 try {
+    if ($ExpectedCommit) {
+        $actual=git rev-parse --short HEAD
+        if($LASTEXITCODE -or $actual -ne $ExpectedCommit){throw "Коммит сменился за время ожидания."}
+        $changes=@(git status --porcelain --untracked-files=normal)
+        if($LASTEXITCODE -or $changes.Count){throw "Рабочая копия изменилась за время ожидания."}
+    }
     . "$PSScriptRoot/lib/PresentMon.ps1"
     $collector=Get-DisplayCollector -Root $root -Offline:$Offline
     $tauri='apps/panel/src-tauri'
@@ -34,7 +41,7 @@ try {
         & cargo build --manifest-path "$tauri/Cargo.toml" --release --locked @options
         if ($LASTEXITCODE) { throw 'Could not build the panel host.' }
     }
-    $folder=Join-Path $root "target/portable/$version"
+    $folder=if($OutputRoot){Join-Path $OutputRoot $version}else{Join-Path $root "target/portable/$version"}
     $null=[IO.Directory]::CreateDirectory("$folder/licenses")
     function Copy-ReleasePart([string]$Source,[string]$Destination) {
         $hash=(Get-FileHash -LiteralPath $Source).Hash
@@ -70,7 +77,8 @@ try {
             }
         }
     }
-    $zip=Join-Path $root "target/portable/ShiftApp-$version-windows-x64.zip"
+    if ($SkipArchive) { Write-Output $folder; return }
+    $zip=Join-Path (Split-Path -Parent $folder) "ShiftApp-$version-windows-x64.zip"
     Compress-Archive -LiteralPath "$folder/ShiftApp.exe","$folder/shift-ui.exe","$folder/shift-mcp.exe","$folder/shift-fps.exe","$folder/PresentMon-2.6.1-x64.exe","$folder/licenses" -DestinationPath $zip -Force
     Write-Output $zip
 } finally { $env:CARGO_ENCODED_RUSTFLAGS=$oldFlags; Pop-Location }

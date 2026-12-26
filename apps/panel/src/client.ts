@@ -162,6 +162,7 @@ type Request =
   | ApplicationAction
   | { kind: 'agents', settings: AgentSettings }
   | { kind: 'work_cpu', target: number }
+  | { kind: 'cancel_priority', id: string }
   | Settings | PolicyAction
   | { kind: 'pickgame' }
   | { kind: 'history', file: string | null, at: number | null, wide: boolean }

@@ -5,6 +5,8 @@ description: Coordinate CPU and memory on this PC with ShiftApp MCP before build
 
 # ShiftApp
 
+For an explicitly user-prioritized build, use the trusted local `shift-mcp.exe --queue-build <project> <job> <workers> <peak-MiB> -- <absolute-executable> <args>` once. It waits on a local signal, shows status in ShiftApp, and returns the command exit code. Do not call request_resources or poll MCP for this job. Enforce the declared workers. Any restart must follow a successful exit. For ShiftApp itself use `scripts/queue-restart.ps1 -Runner <path-to-shift-mcp.exe>`.
+
 Use the local ShiftApp MCP connection on the machine doing the work. Keep this user-level installation across chats and projects. Do not fetch or reinstall it during ordinary runs.
 
 1. Group related work into a bounded job. Estimate peak RAM in MiB for the whole job and the number of concurrent CPU workers. Use a short project slug and a fresh job ID per run. Never include paths, credentials, commands or prompts.

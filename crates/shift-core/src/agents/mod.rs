@@ -2,6 +2,7 @@
 mod budget;
 pub mod channel;
 pub mod managed;
+pub mod queue_signal;
 pub use budget::{Budget, Load, WORK_CPU_MAX, WORK_CPU_MIN};
 use serde::{Deserialize, Serialize};
 
@@ -61,6 +62,9 @@ pub enum Command {
     Request { task: Job },
     Bind { ticket: String },
     Release { job: String },
+    QueueBuild { task: Job, pid: u32 },
+    ClaimBuild,
+    FinishBuild { success: bool },
 }
 
 #[derive(Debug, Deserialize, Serialize)]

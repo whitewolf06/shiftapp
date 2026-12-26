@@ -6,6 +6,7 @@ import { computed, ref, watch } from 'vue'
 import { connection, localDateTime, operations, reasons } from './agents'
 import { busy, current, game, run } from './model'
 import Overload from './Overload.vue'
+import PriorityBuilds from './PriorityBuilds.vue'
 
 const state = computed(() => current.value?.agents)
 const rows = computed(() => state.value?.rows ?? [])
@@ -106,6 +107,7 @@ async function copy() {
       </div>
       <p>Отметки подлагиваний и показания CPU, ОЗУ и диска видны в истории перегрузок.</p>
     </section>
+    <PriorityBuilds v-if="state.priority" :builds="state.priority" />
     <section v-if="state.enabled" class="surface tasks">
       <div class="row spread">
         <h2 class="row">

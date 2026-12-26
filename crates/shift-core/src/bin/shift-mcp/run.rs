@@ -1,4 +1,5 @@
 //! Explicit local command only. No executable or arguments cross MCP or the pipe.
+use serde_json::Value;
 use shift_core::agents::{Command, Packet, channel, managed::Runner};
 use std::{ffi::OsString, io, path::Path};
 
@@ -23,12 +24,24 @@ pub fn launch(dir: &Path, args: Vec<OsString>) -> io::Result<i32> {
             ticket: ticket.to_owned(),
         },
     };
-    let result = channel::call(dir, &packet)?;
+    launch_reply(&channel::call(dir, &packet)?, program, rest)
+}
+
+pub(super) fn check_reply(result: &Value) -> io::Result<()> {
     if let Some(reason) = result["error"].as_str() {
         return Err(io::Error::other(format!(
             "ShiftApp refused this launch: {reason}"
         )));
     }
+    Ok(())
+}
+
+pub(super) fn launch_reply(
+    result: &Value,
+    program: &OsString,
+    rest: &[OsString],
+) -> io::Result<i32> {
+    check_reply(result)?;
     let core = result["core"]
         .as_u64()
         .and_then(|n| u32::try_from(n).ok())
