@@ -100,6 +100,14 @@ impl Dashboard {
     pub fn cancel_priority(&self, id: &str) -> bool {
         self.lock().budget.cancel_priority(id)
     }
+    pub fn watch_queue(&self, address: isize) {
+        self.lock().budget.on_queue_result(move || {
+            crate::window::notify(address, crate::window::QUEUE_RESULT);
+        });
+    }
+    pub fn queue_result(&self) -> Option<String> {
+        self.lock().budget.take_queue_result()
+    }
     pub fn guard_update(&self, sample: Sample, now: u64) -> bool {
         let mut live = self.lock();
         live.awake.tick();
@@ -243,7 +251,10 @@ impl Worker {
         }
         let load = if matches!(
             p.command,
-            Command::Release { .. } | Command::Bind { .. } | Command::FinishBuild { .. }
+            Command::Release { .. }
+                | Command::Bind { .. }
+                | Command::Finish { .. }
+                | Command::Claim
         ) {
             None
         } else {

@@ -5,7 +5,7 @@ description: Coordinate CPU and memory on this PC with ShiftApp MCP before build
 
 # ShiftApp
 
-For an explicitly user-prioritized build, use the trusted local `shift-mcp.exe --queue-build <project> <job> <workers> <peak-MiB> -- <absolute-executable> <args>` once. It waits on a local signal, shows status in ShiftApp, and returns the command exit code. Do not call request_resources or poll MCP for this job. Enforce the declared workers. Any restart must follow a successful exit. For ShiftApp itself use `scripts/queue-restart.ps1 -Runner <path-to-shift-mcp.exe>`.
+Only for tests explicitly approved by the user for queued execution or an explicitly prioritized build, use the trusted local runner beside the running ShiftApp once. Use `shift-mcp.exe --queue-test [--background] <project> <job> <workers> <peak-MiB> -- <absolute-executable> [args]` or replace `--queue-test [--background]` with `--queue-build`. Enforce worker limits in the command. Never queue a routine defer automatically. Queued jobs use a Windows signal, no request_resources, release_resources or polling. Background mode returns after admission, NOT a test result. Use only for noninteractive tests, report the job ID and check the ShiftApp result. For output or dependent steps wait for the foreground exit code. Restart only on success. For ShiftApp use `scripts/queue-restart.ps1 -Runner <path-to-shift-mcp.exe>`.
 
 Use the local ShiftApp MCP connection on the machine doing the work. Keep this user-level installation across chats and projects. Do not fetch or reinstall it during ordinary runs.
 

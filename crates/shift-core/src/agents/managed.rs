@@ -54,10 +54,19 @@ impl Group {
     }
 
     pub fn running(&self) -> bool {
+        self.active_processes() > 0
+    }
+
+    pub fn has_workload(&self) -> bool {
+        // The first member is the waiting wrapper. Only its children do work.
+        self.active_processes() > 1
+    }
+
+    fn active_processes(&self) -> u32 {
         let mut info = JOBOBJECT_BASIC_ACCOUNTING_INFORMATION::default();
         // SAFETY: the returned structure matches the requested information class.
         unsafe {
-            QueryInformationJobObject(
+            if QueryInformationJobObject(
                 Some(self.raw()),
                 JobObjectBasicAccountingInformation,
                 (&raw mut info).cast(),
@@ -65,7 +74,11 @@ impl Group {
                 None,
             )
             .is_ok()
-                && info.ActiveProcesses > 0
+            {
+                info.ActiveProcesses
+            } else {
+                0
+            }
         }
     }
 

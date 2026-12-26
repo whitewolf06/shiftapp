@@ -100,6 +100,7 @@ fn real_runner_limits_only_its_group_restores_and_forwards_exit_code() {
         )
         .unwrap();
     let ticket = answer["ticket"].as_str().unwrap();
+    assert_eq!(budget.rows(Instant::now())[0]["managed"], false);
     let budget = Arc::new(Mutex::new(budget));
     let shared = budget.clone();
     let (tx, rx) = mpsc::channel();
@@ -136,6 +137,7 @@ fn real_runner_limits_only_its_group_restores_and_forwards_exit_code() {
     {
         let mut b = budget.lock().unwrap();
         assert_eq!(query(&id), (2, 0));
+        assert_eq!(b.rows(Instant::now())[0]["managed"], true);
         assert_eq!(b.watch(), (0, 0));
         assert_eq!(query(&id), (2, 0));
         assert_eq!(b.mitigate(true, true), (1, 0));

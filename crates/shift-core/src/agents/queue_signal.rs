@@ -59,11 +59,11 @@ impl Signal {
         if wait.0 == WAIT_OBJECT_0.0 + 1 {
             Ok(())
         } else if wait == WAIT_OBJECT_0 {
-            Err(io::Error::other("ShiftApp closed before the build started"))
+            Err(io::Error::other("ShiftApp closed before the job started"))
         } else {
             Err(io::Error::new(
                 io::ErrorKind::TimedOut,
-                "priority build wait ended",
+                "priority job wait ended",
             ))
         }
     }

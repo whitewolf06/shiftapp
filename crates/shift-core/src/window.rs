@@ -22,6 +22,7 @@ pub const SHOW_DIAGNOSTICS: u32 = WM_APP + 10;
 pub const GUARD_SAVE: u32 = WM_APP + 11;
 pub const SUSPEND: u32 = WM_APP + 12;
 pub const WORK_LAG: u32 = WM_APP + 13;
+pub const QUEUE_RESULT: u32 = WM_APP + 14;
 static TASKBAR: AtomicU32 = AtomicU32::new(0);
 
 unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {

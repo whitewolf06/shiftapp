@@ -1,7 +1,8 @@
 //! Explicit local command only. No executable or arguments cross MCP or the pipe.
 use serde_json::Value;
 use shift_core::agents::{Command, Packet, channel, managed::Runner};
-use std::{ffi::OsString, io, path::Path};
+use std::{ffi::OsString, io, os::windows::process::CommandExt, path::Path, process::Stdio};
+use windows::Win32::System::Threading::CREATE_NO_WINDOW;
 
 pub fn launch(dir: &Path, args: Vec<OsString>) -> io::Result<i32> {
     let [key, separator, program, rest @ ..] = args.as_slice() else {
@@ -24,7 +25,7 @@ pub fn launch(dir: &Path, args: Vec<OsString>) -> io::Result<i32> {
             ticket: ticket.to_owned(),
         },
     };
-    launch_reply(&channel::call(dir, &packet)?, program, rest)
+    launch_reply(&channel::call(dir, &packet)?, program, rest, false)
 }
 
 pub(super) fn check_reply(result: &Value) -> io::Result<()> {
@@ -40,6 +41,7 @@ pub(super) fn launch_reply(
     result: &Value,
     program: &OsString,
     rest: &[OsString],
+    background: bool,
 ) -> io::Result<i32> {
     check_reply(result)?;
     let core = result["core"]
@@ -55,6 +57,13 @@ pub(super) fn launch_reply(
         .filter(|n| (1..=256).contains(n))
         .ok_or_else(|| io::Error::other("invalid workers"))?;
     let mut child = std::process::Command::new(program);
+    if background {
+        child
+            .creation_flags(CREATE_NO_WINDOW.0)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
+    }
     // Preserve stricter user limits. The agent must still pass explicit flags
     // for its runner, as these tools can override environment defaults.
     for var in [

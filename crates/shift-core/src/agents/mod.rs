@@ -58,13 +58,30 @@ pub enum AwakeAction {
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Command {
     Status,
-    Awake { change: AwakeAction },
-    Request { task: Job },
-    Bind { ticket: String },
-    Release { job: String },
-    QueueBuild { task: Job, pid: u32 },
-    ClaimBuild,
-    FinishBuild { success: bool },
+    Awake {
+        change: AwakeAction,
+    },
+    Request {
+        task: Job,
+    },
+    Bind {
+        ticket: String,
+    },
+    Release {
+        job: String,
+    },
+    // Keep the original wire names for local build runners already installed.
+    #[serde(rename = "queue_build")]
+    Enqueue {
+        task: Job,
+        pid: u32,
+    },
+    #[serde(rename = "claim_build")]
+    Claim,
+    #[serde(rename = "finish_build")]
+    Finish {
+        success: bool,
+    },
 }
 
 #[derive(Debug, Deserialize, Serialize)]

@@ -1,6 +1,7 @@
 use super::*;
 use crate::agents::queue_signal::{ProcessWatch, Signal, WAIT_MILLIS};
 use serde::Serialize;
+mod presentation;
 
 const MAX_PENDING: usize = 8;
 const MAX_ROWS: usize = 16;
@@ -26,31 +27,21 @@ impl Phase {
     }
 }
 
-pub(super) struct QueuedBuild {
+pub(super) struct QueuedJob {
     id: String,
     owner: String,
     task: Job,
     phase: Phase,
     reason: &'static str,
     enqueued: Instant,
+    requested_at_ms: u64,
+    notice: bool,
     runner: Option<(Signal, ProcessWatch)>,
 }
 
 impl Budget {
     pub fn has_live_priority(&self) -> bool {
         self.priority.iter().any(|row| row.phase.live())
-    }
-
-    pub fn priority_rows(&self) -> Vec<Value> {
-        self.priority
-            .iter()
-            .filter(|row| row.phase.live())
-            .chain(self.priority.iter().rev().filter(|row| !row.phase.live()))
-            .map(|row| {
-                json!({"id":row.id, "project":row.task.project, "job":row.task.job,
-                "phase":row.phase, "reason":row.reason})
-            })
-            .collect()
     }
 
     pub(super) fn priority_pending(&self) -> bool {
@@ -64,15 +55,22 @@ impl Budget {
         pid: u32,
         now: Instant,
     ) -> Result<Value, &'static str> {
-        if !task.valid() || task.operation != Operation::Build || task.adjustable {
-            return Err("invalid_priority_build");
+        if !task.valid()
+            || !matches!(task.operation, Operation::Build | Operation::Test)
+            || task.adjustable
+        {
+            return Err("invalid_priority_job");
         }
         if self.priority.iter().any(|row| {
             row.owner == packet.owner
                 || (row.task.project == task.project && row.task.job == task.job)
-        }) || self.entries.iter().any(|entry| entry.owner == packet.owner)
-        {
-            return Err("duplicate_priority_build");
+        }) || self.entries.iter().any(|entry| {
+            entry.owner == packet.owner
+                || (entry.workers > 0
+                    && entry.task.project == task.project
+                    && entry.task.job == task.job)
+        }) {
+            return Err("duplicate_priority_job");
         }
         if self.priority.iter().filter(|row| row.phase.live()).count() >= MAX_PENDING {
             return Err("priority_queue_full");
@@ -85,13 +83,19 @@ impl Budget {
         {
             self.priority.remove(oldest);
         }
-        self.priority.push(QueuedBuild {
+        self.priority.push(QueuedJob {
             id,
             owner: packet.owner.clone(),
             task: task.clone(),
             phase: Phase::Waiting,
-            reason: "priority",
+            reason: if self.has_live_priority() {
+                "priority"
+            } else {
+                "unavailable"
+            },
             enqueued: now,
+            requested_at_ms: requested_at_ms(),
+            notice: false,
             runner: Some((signal, process)),
         });
         Ok(json!({"core":std::process::id()}))
@@ -168,7 +172,7 @@ impl Budget {
             ticket: Some(ticket),
             group: None,
             reason,
-            requested_at_ms: 0,
+            requested_at_ms: row.requested_at_ms,
             until: now + LEASE,
             priority: true,
         });
@@ -183,7 +187,7 @@ impl Budget {
             .priority
             .iter()
             .position(|row| row.owner == owner)
-            .ok_or("priority_build_missing")?;
+            .ok_or("priority_job_missing")?;
         match self.priority[index].phase {
             Phase::Waiting => return Ok(json!({"wait":true})),
             Phase::Ready => {}
@@ -238,11 +242,11 @@ impl Budget {
             .priority
             .iter()
             .position(|row| row.owner == owner && row.phase == Phase::Running)
-            .ok_or("priority_build_not_running")?;
+            .ok_or("priority_job_not_running")?;
         let (phase, reason) = if success {
             (Phase::Done, "done")
         } else {
-            (Phase::Failed, "build_failed")
+            (Phase::Failed, "command_failed")
         };
         self.finish_priority(index, phase, reason);
         Ok(json!({"finished":true}))
@@ -261,6 +265,12 @@ impl Budget {
         self.entries.retain(|entry| entry.owner != row.owner);
         row.phase = phase;
         row.reason = reason;
+        if reason != "disabled" {
+            row.notice = true;
+            if let Some(wake) = &self.queue_wake {
+                wake();
+            }
+        }
         if let Some((signal, _)) = row.runner.take() {
             signal.wake();
         }

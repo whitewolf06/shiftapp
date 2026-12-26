@@ -1,7 +1,7 @@
 mod priority;
 use super::{Command, Job, Operation, Packet, label};
 use super::{channel, managed::Group};
-use priority::QueuedBuild;
+use priority::QueuedJob;
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -26,7 +26,8 @@ pub struct Budget {
     work_cpu_target: u32,
     pressure: bool,
     entries: Vec<Entry>,
-    priority: Vec<QueuedBuild>,
+    priority: Vec<QueuedJob>,
+    queue_wake: Option<Box<dyn Fn() + Send>>,
 }
 
 struct Entry {
@@ -43,6 +44,14 @@ struct Entry {
 }
 
 impl Entry {
+    fn activity(&self) -> (bool, bool) {
+        let Some(group) = &self.group else {
+            return (false, false);
+        };
+        let active = group.has_workload();
+        (active, active && group.rate != 0)
+    }
+
     fn decision(&self) -> &'static str {
         match self.workers {
             0 => "defer",
@@ -65,6 +74,7 @@ impl Default for Budget {
             pressure: false,
             entries: Vec::new(),
             priority: Vec::new(),
+            queue_wake: None,
         }
     }
 }
@@ -135,9 +145,9 @@ impl Budget {
                 row["agent"] = json!(e.agent);
                 row["operation"] = json!(e.task.operation);
                 row["ram_mib"] = json!(e.task.ram_mib);
-                let running = e.group.as_ref().is_some_and(Group::running);
+                let (running, limited) = e.activity();
                 row["managed"] = json!(running);
-                row["limited"] = json!(running && e.group.as_ref().is_some_and(|g| g.rate != 0));
+                row["limited"] = json!(limited);
                 row
             })
             .collect()
@@ -158,13 +168,13 @@ impl Budget {
             Command::Status => json!({"load":load}),
             Command::Awake { .. } => return Err("unsupported"),
             Command::Bind { ticket } => self.bind(ticket)?,
-            Command::QueueBuild { task, pid } => {
+            Command::Enqueue { task, pid } => {
                 let result = self.enqueue(packet, task, *pid, now)?;
                 self.tick_priority(load, now);
                 result
             }
-            Command::ClaimBuild => self.claim_priority(&packet.owner)?,
-            Command::FinishBuild { success } => self.complete_priority(&packet.owner, *success)?,
+            Command::Claim => self.claim_priority(&packet.owner)?,
+            Command::Finish { success } => self.complete_priority(&packet.owner, *success)?,
             Command::Release { job } => {
                 if !label(job) {
                     return Err("invalid_job");
@@ -295,10 +305,7 @@ impl Budget {
             task: task.clone(),
             workers,
             reason,
-            requested_at_ms: SystemTime::now()
-                .duration_since(UNIX_EPOCH)
-                .unwrap_or_default()
-                .as_millis() as u64,
+            requested_at_ms: requested_at_ms(),
             until: now + if workers > 0 { LEASE } else { WAITING },
             priority: false,
         };
@@ -331,6 +338,13 @@ impl Budget {
             (0, "cpu")
         }
     }
+}
+
+fn requested_at_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis() as u64
 }
 
 #[cfg(test)]

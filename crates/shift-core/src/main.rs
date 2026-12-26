@@ -102,6 +102,7 @@ fn run(config: Config) -> Result<(), String> {
     }
     let window = window::Window::create()?;
     let tray = Tray::register(window.0, config.test_shift)?;
+    state.agents.watch_queue(window.0.0 as isize);
     let monitor = guard::start(state.agents.clone(), &config.dir, window.0.0 as isize)?;
     let worker = Worker::start(session, window.0.0 as isize)?;
     let popup = Popup::create(window.0, &config);
@@ -253,6 +254,14 @@ impl App {
                 self.relieve();
             }
             window::PRESSURE => self.pressure(),
+            window::QUEUE_RESULT => {
+                if let Some(text) = self.state.agents.queue_result()
+                    && !self.config.test
+                    && !self.exiting
+                {
+                    self.tray.queue_result(&text);
+                }
+            }
             window::GUARD_SAVE => self.monitor.changed(),
             window::WORK_LAG if !self.exiting => {
                 let id = (msg.wParam.0 as u32) as u64 | ((msg.lParam.0 as u32 as u64) << 32);

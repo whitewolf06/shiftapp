@@ -143,10 +143,16 @@ impl Tray {
         }
     }
     pub fn warn(&self, text: &str) {
+        self.balloon("ShiftApp · Перегрузка", text, NIIF_WARNING);
+    }
+    pub fn queue_result(&self, text: &str) {
+        self.balloon("ShiftApp · Заявки", text, NIIF_INFO);
+    }
+    fn balloon(&self, title: &str, text: &str, flags: NOTIFY_ICON_INFOTIP_FLAGS) {
         let mut data = self.data();
         data.uFlags = NIF_INFO;
-        data.dwInfoFlags = NIIF_WARNING;
-        copy_text(&mut data.szInfoTitle, "ShiftApp · Перегрузка");
+        data.dwInfoFlags = flags;
+        copy_text(&mut data.szInfoTitle, title);
         copy_text(&mut data.szInfo, text);
         // SAFETY: the owner and notification icon belong to this UI thread.
         unsafe {

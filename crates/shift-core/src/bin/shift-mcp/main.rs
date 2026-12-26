@@ -4,7 +4,7 @@ mod queue;
 mod run;
 mod skill;
 use serde_json::json;
-use shift_core::agents::channel;
+use shift_core::agents::{Operation, channel};
 use std::{
     env,
     io::{self, BufRead, Read, Write},
@@ -17,12 +17,14 @@ fn main() -> io::Result<()> {
     let mut only = false;
     let mut args = env::args_os().skip(1);
     let mut launch = None;
-    let mut queued = false;
     while let Some(arg) = args.next() {
         match arg.to_str() {
-            Some("--run" | "--queue-build") if !ensure => {
-                queued = arg == "--queue-build";
-                launch = Some(args.by_ref().collect::<Vec<_>>());
+            Some("--run" | "--queue-build" | "--queue-test" | "--queue-test-worker") if !ensure => {
+                let params = args.by_ref().collect::<Vec<_>>();
+                if arg == "--queue-test" && params.first().is_some_and(|p| p == "--background") {
+                    return queue::submit(test.as_deref(), &params[1..]);
+                }
+                launch = Some((arg, params));
                 break;
             }
             Some("--ensure-skill") => ensure = true,
@@ -68,11 +70,11 @@ fn main() -> io::Result<()> {
     let dir = test
         .or_else(|| env::var_os("LOCALAPPDATA").map(|d| PathBuf::from(d).join("ShiftApp")))
         .ok_or_else(|| io::Error::other("no data directory"))?;
-    if let Some(args) = launch {
-        let result = if queued {
-            queue::launch(&dir, args)?
-        } else {
-            run::launch(&dir, args)?
+    if let Some((arg, args)) = launch {
+        let result = match arg.to_str() {
+            Some("--run") => run::launch(&dir, args)?,
+            Some("--queue-build") => queue::launch(&dir, args, Operation::Build, false)?,
+            _ => queue::launch(&dir, args, Operation::Test, arg == "--queue-test-worker")?,
         };
         std::process::exit(result);
     }
