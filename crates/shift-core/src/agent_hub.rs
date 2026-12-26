@@ -45,6 +45,13 @@ impl Dashboard {
     pub fn key_registered(&self, registered: bool) {
         self.lock().guard.key_registered = registered;
     }
+    pub fn manual_prompt(&self) -> guard::Incident {
+        let live = self.lock();
+        live.guard.manual_prompt(guard::now_ms(), live.budget.game)
+    }
+    pub fn report_lag(&self, prompt: guard::Incident) -> u64 {
+        self.lock().guard.report_lag(prompt)
+    }
     pub fn reset_load(&self) -> Option<guard::Incident> {
         let mut live = self.lock();
         let Live { guard, budget, .. } = &mut *live;

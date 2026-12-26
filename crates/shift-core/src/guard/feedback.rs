@@ -17,10 +17,10 @@ impl LagFeedback {
             .trace
             .iter()
             .filter(|point| point.at_ms < row.at_ms && row.at_ms - point.at_ms <= WINDOW_MS);
-        let mut signals = row.sample.signals(false);
+        let mut signals = row.sample.signals(row.game);
         let mut consecutive = 0;
         for sample in before.map(|point| point.sample) {
-            let signs = sample.signals(false);
+            let signs = sample.signals(row.game);
             for (seen, present) in signals.iter_mut().zip(signs) {
                 *seen |= present;
             }
@@ -30,7 +30,8 @@ impl LagFeedback {
                 0
             };
         }
-        let sustained_cpu = consecutive >= CPU_SAMPLES
+        let sustained_cpu = !row.game
+            && consecutive >= CPU_SAMPLES
             && cpu_pressure_with_readings(row.sample)
             && !signals[1]
             && !signals[2];

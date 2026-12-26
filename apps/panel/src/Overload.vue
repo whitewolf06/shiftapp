@@ -73,11 +73,11 @@ function metrics(s: Reading) {
       </summary>
       <article v-for="item in guard.incidents" :key="item.at_ms">
         <div class="row spread">
-          <b>{{ date.format(item.at_ms) }} · {{ causes[item.cause] }} · {{ item.game ? 'Игра' : 'Работа' }}</b>
+          <b>{{ date.format(item.at_ms) }} · {{ item.outcome === 'reported' ? 'Подлагивание' : causes[item.cause] }} · {{ item.game ? 'Игра' : 'Работа' }}</b>
           <span>{{ item.cause === 'manual' && item.outcome === 'released' ? 'Сброс отменён' : outcomes[item.outcome] }} {{ item.end_ms ? `· ${ Math.max(0, Math.round((item.end_ms - item.at_ms) / 1000)) } с` : '' }}</span>
         </div>
         <p>{{ metrics(item.sample).map(([name, value]) => `${name } ${ value}`).join(' · ') }}</p>
-        <p v-if="item.stage">
+        <p v-if="item.stage && item.outcome !== 'reported'">
           {{ item.cause === 'manual' && !item.limited ? 'Без лимита CPU' : stages[item.stage] }} · Отклик трея {{ number(item.sample.lag_ms, ' мс') }}
           <span v-if="item.signals?.some(Boolean)"> · Признаки — {{ signals(item.signals) }}</span>
         </p>
@@ -86,7 +86,7 @@ function metrics(s: Reading) {
           {{ signals(item.feedback.signals) ? 'Признаки перед сбросом — ' + signals(item.feedback.signals) + '.' : 'По доступным замерам признаков перегрузки нет.' }}
           {{ item.feedback.cpu_target == null ? 'Потолок CPU прежний.' : 'Потолок CPU снижен до ' + item.feedback.cpu_target + '%.' }}
         </p>
-        <p>Групп с лимитом CPU на пике · {{ item.limited }}<span v-if="item.failed"> · Ошибок при смене лимитов · {{ item.failed }}</span></p>
+        <p v-if="item.outcome !== 'reported'">Групп с лимитом CPU на пике · {{ item.limited }}<span v-if="item.failed"> · Ошибок при смене лимитов · {{ item.failed }}</span></p>
         <GuardTrace v-if="item.points" :incident="item" />
       </article>
     </details>

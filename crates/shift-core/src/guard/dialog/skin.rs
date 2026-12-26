@@ -65,7 +65,7 @@ pub(super) fn create(
         let buttons = [
             (
                 CLOSE,
-                if row.cause == super::Cause::Manual {
+                if row.cause == super::Cause::Manual && !card.feedback {
                     "Отменить сброс"
                 } else {
                     "Закрыть"

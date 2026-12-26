@@ -24,13 +24,13 @@ use windows::{
 
 impl crate::App {
     pub(crate) fn relieve(&mut self) {
-        if let Some(event) = self.state.agents.reset_load() {
-            if !self.config.test && !self.show_relief(event) {
-                self.tray
-                    .warn("Ручной сброс активен. Отменить его можно в «Автоматике».");
-            }
-        } else {
-            self.monitor.changed();
+        if !self.dialogs.show_prompt(
+            self.state.agents.clone(),
+            self.hwnd.0 as isize,
+            self.popup.as_ref().is_some_and(|popup| popup.light()),
+            !self.config.test,
+        ) {
+            self.tray.warn("Не удалось открыть окно ручного сброса.");
         }
     }
     fn show_relief(&mut self, row: Incident) -> bool {
@@ -70,13 +70,14 @@ const RELEASE: i32 = 32;
 const CLOSE: i32 = 2;
 const REPORT_LAG: i32 = 34;
 
-fn can_report(row: &Incident) -> bool {
-    row.cause == Cause::Manual && !row.game
+fn is_manual_prompt(row: &Incident) -> bool {
+    row.cause == Cause::Manual && row.stage == Stage::Pending
 }
 
 #[derive(Default)]
 pub(crate) struct Dialogs {
     manual: Option<(u64, Weak<AtomicBool>)>,
+    prompt: Weak<AtomicBool>,
 }
 
 impl Dialogs {
@@ -97,6 +98,23 @@ impl Dialogs {
         Some(signal)
     }
 
+    fn show_prompt(&mut self, view: Dashboard, address: isize, light: bool, visible: bool) -> bool {
+        if let Some(refresh) = self.prompt.upgrade() {
+            refresh.store(true, Ordering::Release);
+            return true;
+        }
+        let refresh = Arc::new(AtomicBool::new(false));
+        self.prompt = Arc::downgrade(&refresh);
+        let event = view.manual_prompt();
+        thread::Builder::new()
+            .name("relief-prompt".into())
+            .spawn(move || {
+                let choice = display(&event, Some(light), &refresh, visible, || true);
+                apply_prompt(&view, address, event, choice);
+            })
+            .is_ok()
+    }
+
     fn show(&mut self, view: Dashboard, address: isize, event: Incident, light: bool) -> bool {
         let Some(refresh) = self.presentation(&event) else {
             return true;
@@ -106,24 +124,36 @@ impl Dialogs {
         thread::Builder::new()
             .name("relief-dialog".into())
             .spawn(move || {
-                let choice = display(&event, Some(light), &refresh, || {
+                let choice = display(&event, Some(light), &refresh, true, || {
                     view.active_incident()
                         .is_some_and(|(n, s)| n == id && (s == Stage::Pending) == ask)
                 });
                 if !ask && choice == Some(ACCEPT) {
                     window::notify(address, window::SHOW_DIAGNOSTICS);
-                } else if choice == Some(REPORT_LAG) && can_report(&event) {
-                    window::notify_value(
-                        address,
-                        window::WORK_LAG,
-                        id as u32 as usize,
-                        (id >> 32) as isize,
-                    );
                 } else if apply_choice(&view, &event, choice) {
                     window::notify(address, window::GUARD_SAVE);
                 }
             })
             .is_ok()
+    }
+}
+
+fn apply_prompt(view: &Dashboard, address: isize, event: Incident, choice: Option<i32>) {
+    match choice {
+        Some(ACCEPT) => {
+            view.reset_load();
+            window::notify(address, window::GUARD_SAVE);
+        }
+        Some(REPORT_LAG) => {
+            let id = view.report_lag(event);
+            window::notify_value(
+                address,
+                window::WORK_LAG,
+                id as u32 as usize,
+                (id >> 32) as isize,
+            );
+        }
+        _ => {}
     }
 }
 
@@ -151,7 +181,9 @@ fn message(row: &Incident, ask: bool) -> String {
     if let Some(ms) = sample.lag_ms {
         signs.push(format!("отклик {ms} мс"));
     }
-    let action = if ask {
+    let action = if is_manual_prompt(row) {
+        "Отметь подлагивание или временно снизь нагрузку. Сброс ограничит задачи, запущенные через ShiftApp.".into()
+    } else if ask {
         "Снизить нагрузку от сборок и тестов под управлением ShiftApp? Программы останутся открыты. Без ответа лимит не включится.".into()
     } else if row.failed > 0 {
         format!(
@@ -205,13 +237,14 @@ impl Drop for Owned {
 
 #[cfg(test)]
 fn dialog(row: &Incident, light: Option<bool>, current: impl Fn() -> bool) -> Option<i32> {
-    display(row, light, &AtomicBool::new(false), current)
+    display(row, light, &AtomicBool::new(false), false, current)
 }
 
 fn display(
     row: &Incident,
     light: Option<bool>,
     refresh: &AtomicBool,
+    visible: bool,
     current: impl Fn() -> bool,
 ) -> Option<i32> {
     let ask = row.stage == Stage::Pending;
@@ -245,7 +278,7 @@ fn display(
                     &body,
                     ask,
                     row.cause == Cause::Manual,
-                    can_report(row),
+                    is_manual_prompt(row),
                 )
             })?;
         let h = window.0;
@@ -255,8 +288,14 @@ fn display(
         if SetTimer(Some(h), 1, 500, None) == 0 {
             return None;
         }
-        #[cfg(not(test))]
-        let _ = ShowWindow(h, SW_SHOWNOACTIVATE);
+        if visible && !cfg!(test) {
+            if is_manual_prompt(row) {
+                let _ = ShowWindow(h, SW_SHOW);
+                let _ = SetForegroundWindow(h);
+            } else {
+                let _ = ShowWindow(h, SW_SHOWNOACTIVATE);
+            }
+        }
         #[cfg(test)]
         tests::ready(h, ask)?;
         let mut msg = MSG::default();
@@ -274,8 +313,7 @@ fn display(
                 }
                 if refresh.swap(false, Ordering::AcqRel) {
                     deadline = Instant::now() + ttl;
-                    #[cfg(not(test))]
-                    {
+                    if visible && !cfg!(test) {
                         let _ = ShowWindow(h, SW_RESTORE);
                         let _ = SetForegroundWindow(h);
                     }

@@ -22,6 +22,8 @@ if (-not ('ShiftAgentSmoke.Native' -as [type])) {
     Add-Type -Namespace ShiftAgentSmoke -Name Native -MemberDefinition @'
 [System.Runtime.InteropServices.DllImport("user32.dll")]
 public static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
+[System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint="FindWindowExW", CharSet=System.Runtime.InteropServices.CharSet.Unicode)]
+public static extern IntPtr FindWindowExW(IntPtr parent, IntPtr after, string cls, string title);
 [System.Runtime.InteropServices.DllImport("user32.dll", ExactSpelling=true)]
 public static extern bool PostMessageW(IntPtr hwnd, uint msg, IntPtr wp, IntPtr lp);
 '@
@@ -41,6 +43,19 @@ function Send-Mode([int]$Code, [int]$Message = 0x111) {
         $owner -ne $core.Id -or ![ShiftAgentSmoke.Native]::PostMessageW($window,$Message,$Code,0)) {
         throw 'Refusing to control a different window'
     }
+}
+function Wait-ReliefDialog {
+    $timer=[Diagnostics.Stopwatch]::StartNew()
+    while(!$core.HasExited -and $timer.Elapsed.TotalSeconds -lt 5) {
+        $dialog=[IntPtr]::Zero
+        do {
+            $dialog=[ShiftAgentSmoke.Native]::FindWindowExW([IntPtr]::Zero,$dialog,"ShiftApp.Relief",$null)
+            $owner=0U
+            if($dialog -ne [IntPtr]::Zero -and [ShiftAgentSmoke.Native]::GetWindowThreadProcessId($dialog,[ref]$owner) -and $owner -eq $core.Id) {return $dialog}
+        } while ($dialog -ne [IntPtr]::Zero)
+        Start-Sleep -Milliseconds 30
+    }
+    throw "Test relief dialog did not open"
 }
 function Invoke-ShiftTool([string]$Tool,$Payload) {
     $rpc=@{jsonrpc='2.0';id=2;method='tools/call';params=@{name=$Tool;arguments=$Payload}}
@@ -111,7 +126,16 @@ try {
     if($guard.log_error -or $prior.Count -ne 1 -or $prior[0].outcome -ne 'interrupted' -or $prior[0].stage -ne 'limited' -or
        $prior[0].sample.disk.read_ms -ne 61 -or $null -eq $guard.sample.free_mib){throw 'MCP incident or measurement missing'}
     Send-Mode 5 0x312
-    $null=Wait-CoreFile 'guard-v2.json'
+    $dialog=Wait-ReliefDialog
+    $beforeChoice=(Invoke-ShiftTool 'get_status' @{}).guard
+    if($beforeChoice.active -eq 'manual'){throw 'Hotkey activated manual relief before confirmation'}
+    if(![ShiftAgentSmoke.Native]::PostMessageW($dialog,0x111,31,0)){throw 'Could not confirm test reset'}
+    $timer=[Diagnostics.Stopwatch]::StartNew()
+    do {
+        $active=(Invoke-ShiftTool 'get_status' @{}).guard.active
+        if($active -eq 'manual'){break}
+        Start-Sleep -Milliseconds 30
+    } while($timer.Elapsed.TotalSeconds -lt 3)
     $manual=Invoke-ShiftTool 'request_resources' @{project='fixture';job='manual-test';operation='test';workers=1;ram_mib=256;adjustable=$true}
     if ($manual.guard.active -ne 'manual' -or $manual.guard.stage -ne 'limited' -or
         $manual.decision -ne 'defer' -or $manual.reason -ne 'overload') {throw 'MCP did not see manual relief'}

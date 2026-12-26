@@ -78,9 +78,7 @@ impl Guard {
     pub fn lag_feedback(&self, id: u64) -> Option<LagFeedback> {
         self.rows
             .iter()
-            .find(|row| {
-                row.at_ms == id && !row.game && row.cause == Cause::Manual && row.feedback.is_none()
-            })
+            .find(|row| row.at_ms == id && row.cause == Cause::Manual && row.feedback.is_none())
             .map(LagFeedback::assess)
     }
     pub fn record_lag_feedback(&mut self, id: u64, feedback: LagFeedback) {
@@ -102,39 +100,92 @@ impl Guard {
         })
     }
 
-    fn begin(&mut self, cause: Cause, stage: Stage, at: u64, game: bool) {
-        let at_ms = at.max(self.rows.front().map_or(0, |e| e.at_ms.saturating_add(1)));
+    fn incident(
+        &self,
+        cause: Cause,
+        stage: Stage,
+        at_ms: u64,
+        game: bool,
+        sample: Sample,
+    ) -> Incident {
         let mut trace = Vec::new();
         if self.settings.telemetry {
             trace.extend(
                 self.before
                     .iter()
                     .copied()
-                    .filter(|p| p.at_ms < at && at - p.at_ms <= 15_000),
+                    .filter(|p| p.at_ms < at_ms && at_ms - p.at_ms <= 15_000),
             );
-            trace.push(Point {
-                at_ms,
-                sample: self.sample,
-            });
-            self.remaining = 6;
+            trace.push(Point { at_ms, sample });
         }
-        self.gentle_ticks = 0;
-        self.detector.active = Some(cause);
-        self.rows.push_front(Incident {
+        Incident {
             at_ms,
             game,
             cause,
             stage,
-            sample: self.sample,
+            sample,
             limited: 0,
             failed: 0,
             end_ms: None,
             outcome: Outcome::Active,
             trace,
             feedback: None,
-            signals: self.sample.signals(game),
-        });
+            signals: sample.signals(game),
+        }
+    }
+
+    fn next_id(&self, at: u64) -> u64 {
+        let after_newest = self
+            .rows
+            .iter()
+            .map(|row| row.at_ms)
+            .max()
+            .map_or(0, |id| id.saturating_add(1));
+        at.max(after_newest)
+    }
+
+    fn begin(&mut self, cause: Cause, stage: Stage, at: u64, game: bool) {
+        let row = self.incident(cause, stage, self.next_id(at), game, self.sample);
+        self.remaining = if self.settings.telemetry { 6 } else { 0 };
+        self.gentle_ticks = 0;
+        self.detector.active = Some(cause);
+        self.rows.push_front(row);
         self.rows.truncate(KEEP);
+    }
+
+    pub fn manual_prompt(&self, at: u64, game: bool) -> Incident {
+        let sample = if self
+            .measured
+            .is_some_and(|time| time.elapsed().as_secs() < 4)
+        {
+            self.sample
+        } else {
+            Sample::default()
+        };
+        self.incident(
+            Cause::Manual,
+            Stage::Pending,
+            self.next_id(at),
+            game,
+            sample,
+        )
+    }
+
+    pub fn report_lag(&mut self, mut row: Incident) -> u64 {
+        while self.rows.iter().any(|item| item.at_ms == row.at_ms) {
+            row.at_ms += 1;
+        }
+        row.outcome = Outcome::Reported;
+        row.stage = Stage::Skipped;
+        if let Some(snapshot) = row.trace.last_mut() {
+            snapshot.at_ms = row.at_ms;
+        }
+        // The detector and its post-event samples still belong to the front incident.
+        let index = usize::from(self.stage().is_some() || self.remaining > 0);
+        let id = row.at_ms;
+        self.rows.insert(index, row);
+        self.rows.truncate(KEEP);
+        id
     }
 
     fn finish(&mut self, at: u64, outcome: Outcome) {

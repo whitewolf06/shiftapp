@@ -3,7 +3,16 @@ use crate::popup::relief::Card;
 
 pub(super) fn describe(row: &Incident, light: bool) -> Card {
     let ask = row.stage == Stage::Pending;
-    let (title, lines) = if ask {
+    let manual_prompt = super::is_manual_prompt(row);
+    let (title, lines) = if manual_prompt {
+        (
+            "Компьютер подлагивает?",
+            [
+                "Отметка сохранит замеры в истории.".into(),
+                "Сброс временно ограничит задачи под управлением ShiftApp.".into(),
+            ],
+        )
+    } else if ask {
         (
             "Снизить нагрузку?",
             [
@@ -73,13 +82,17 @@ pub(super) fn describe(row: &Incident, light: bool) -> Card {
                 }
             })),
         ],
-        primary: if ask {
+        primary: if manual_prompt {
+            "Сбросить нагрузку"
+        } else if ask {
             "Снизить нагрузку"
         } else {
             "Диагностика"
         },
-        feedback: super::can_report(row),
-        secondary: if ask {
+        feedback: manual_prompt,
+        secondary: if manual_prompt {
+            "Отмена"
+        } else if ask {
             "Не сейчас"
         } else if row.cause == super::Cause::Manual {
             "Отменить сброс"

@@ -109,23 +109,48 @@ fn missing_sensors_and_failed_groups_are_explicit() {
 }
 
 #[test]
-fn work_feedback_is_selectable_and_leaves_the_emergency_limit_active() {
+fn manual_prompt_opens_without_reset_and_reports_without_throttling() {
+    for light in [None, Some(false), Some(true)] {
+        let view = Dashboard::default();
+        let row = view.manual_prompt();
+        assert!(view.guard_events().is_empty());
+        assert_eq!(view.active_incident(), None);
+        let event = row.clone();
+        let choice = thread::spawn(move || {
+            CLICK.set(Some(REPORT_LAG));
+            dialog(&event, light, || true)
+        })
+        .join()
+        .unwrap();
+        assert_eq!(choice, Some(REPORT_LAG));
+        apply_prompt(&view, 0, row, choice);
+        let recorded = view.guard_events().pop_front().unwrap();
+        assert_eq!(recorded.outcome, Outcome::Reported);
+        assert_eq!(recorded.limited, 0);
+        assert!(view.lag_feedback(recorded.at_ms).is_some());
+        assert_eq!(view.active_incident(), None);
+    }
+}
+
+#[test]
+fn only_confirming_the_manual_prompt_activates_the_reset() {
     let view = Dashboard::default();
-    view.reset_load();
-    let row = view.guard_events().pop_front().unwrap();
-    let event = row.clone();
-    let choice = thread::spawn(move || {
-        CLICK.set(Some(REPORT_LAG));
-        dialog(&event, Some(false), || true)
-    })
-    .join()
-    .unwrap();
-    assert_eq!(choice, Some(REPORT_LAG));
-    assert!(view.lag_feedback(row.at_ms).is_some());
-    assert!(!apply_choice(&view, &row, choice));
-    assert_eq!(view.active_incident(), Some((row.at_ms, Stage::Limited)));
-    let game = Incident { game: true, ..row };
-    assert!(!can_report(&game));
+    for button in [Some(DECLINE), Some(CLOSE), None] {
+        apply_prompt(&view, 0, view.manual_prompt(), button);
+        assert!(view.guard_events().is_empty());
+        assert_eq!(view.active_incident(), None);
+    }
+    let event = view.manual_prompt();
+    let choice = thread::spawn(move || dialog(&event, Some(false), || true))
+        .join()
+        .unwrap();
+    assert_eq!(choice, Some(ACCEPT));
+    apply_prompt(&view, 0, view.manual_prompt(), choice);
+    assert_eq!(view.active_incident().unwrap().1, Stage::Limited);
+    let active = view.active_incident();
+    apply_prompt(&view, 0, view.manual_prompt(), Some(REPORT_LAG));
+    assert_eq!(view.active_incident(), active);
+    assert_eq!(view.guard_events()[1].outcome, Outcome::Reported);
 }
 
 #[test]

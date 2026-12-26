@@ -92,8 +92,10 @@ pub(super) fn create(
             )?;
         }
         if feedback {
-            control(RELEASE, "Отменить сброс", 18, 174, 124, 34)?;
-            control(REPORT_LAG, "Есть подлагивания", 152, 174, 120, 34)?;
+            control(DECLINE, "Отмена", 18, 174, 120, 34)?;
+            control(REPORT_LAG, "Есть подлагивания", 148, 174, 152, 34)?;
+            control(ACCEPT, "Сбросить нагрузку", 310, 174, 170, 34)?;
+            return Some(owned);
         } else if manual {
             control(RELEASE, "Отменить сброс", 18, 174, 254, 34)?;
         } else if !ask {

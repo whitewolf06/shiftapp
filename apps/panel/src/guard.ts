@@ -1,5 +1,5 @@
 export const causes = { cpu: 'CPU', ram: 'ОЗУ', disk: 'Диск C:', combined: 'Несколько признаков', manual: 'Ручной сброс' }
-export const outcomes = { active: 'Идёт', recovered: 'Нагрузка снизилась', interrupted: 'Прервано', sensor_lost: 'Нет показаний', released: 'Ограничение снято', escalated: 'Защита усилена' }
+export const outcomes = { active: 'Идёт', reported: 'Отмечено', recovered: 'Нагрузка снизилась', interrupted: 'Прервано', sensor_lost: 'Нет показаний', released: 'Ограничение снято', escalated: 'Защита усилена' }
 export const stages = { watch: 'Новые запуски отложены', pending: 'Ждём решения', skipped: 'Без лимита CPU', gentle: 'До 10% CPU на группу', limited: 'До 5% CPU на группу' }
 export interface Protection {
   mode: 'auto' | 'ask' | 'off'

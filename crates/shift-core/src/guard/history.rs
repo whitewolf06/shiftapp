@@ -70,6 +70,7 @@ impl Incident {
 #[serde(rename_all = "snake_case")]
 pub enum Outcome {
     Active,
+    Reported,
     Recovered,
     Interrupted,
     SensorLost,
